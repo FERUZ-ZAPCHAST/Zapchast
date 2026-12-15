@@ -120,9 +120,10 @@ function dinfo(n){
   const ds=ss.filter(s=>s.total>s.paid+0.5).sort((a,b)=>a.ts-b.ts);
   const L=ds.map(s=>`<div class="m">${dd(s.ts)} · ${esc(s.name)} · ${fm(s.qty)} × ${fm(s.price)} · қарз ${fm(s.total-s.paid)}</div>`)
     .concat(ps.filter(y=>y.amt>0).sort((a,b)=>a.ts-b.ts).map(y=>`<div class="m pos">${dd(y.ts)} · тўлов ${fm(y.amt)}</div>`)).join('');
+  const RT=ss.filter(s=>s.ret&&s.paid-s.total>0.5).sort((a,b)=>a.ts-b.ts).map(s=>`<div class="m pos">${dd(s.ts)} · қайтарди: ${esc(s.name)} · қарздан ${fm(s.paid-s.total)} ечилди</div>`).join('');
   const du=dueOf(n);
   const dtxt=du?`<div class="m ${du<=today()?'neg':''}">📅 Тўлов санаси: <b>${dd(du)}</b>${du<today()?' · кечикди':du===today()?' · бугун':''}</div>`:'';
-  return dtxt+(ph?`<div class="m">📞 ${esc(ph)}</div>`:'')+(ds.length?`<div class="m">Қарз олган сана: <b>${dd(ds[0].ts)}</b></div>`:'')+L;
+  return dtxt+(ph?`<div class="m">📞 ${esc(ph)}</div>`:'')+(ds.length?`<div class="m">Қарз олган сана: <b>${dd(ds[0].ts)}</b></div>`:'')+L+RT;
 }
 function rd(){
   const T=today();
@@ -134,27 +135,65 @@ function rd(){
     return `<div class="c"><div class="r"><b>${esc(nm)}</b><span class="q neg">${fm(e[1])} сўм</span></div>${dinfo(nm)}<div class="b"><button class="pri" data-a="pay" data-c="${esc(nm)}">Тўлов қабул қилиш</button><button data-a="cbuy" data-c="${esc(nm)}">Товар олди</button><button data-a="due" data-c="${esc(nm)}">📅 Сана</button>${ph?`<a class="lk" href="tel:${esc(ph)}">📞</a><a class="lk" href="sms:${esc(ph)}?&body=${encodeURIComponent(txt)}">📩 СМС</a>`:''}</div></div>`;
   }).join(''):'<p class="mu">Қарздор йўқ 👍</p>';
 }
+const isLit=x=>!!x.lit||/\(литр\)$/.test(x.name||'');
+const pdAmt=x=>x.total<0?(x.paid||0):Math.min(x.paid||0,x.total);
+const custBal=n=>S.filter(x=>x.cust===n).reduce((a,x)=>a+x.total-x.paid,0)-Y.filter(y=>y.cust===n).reduce((a,y)=>a+y.amt,0);
+function retInfo(x){
+  const rs=S.filter(r=>r.ret===x.id);
+  const rq=-rs.reduce((a,r)=>a+r.qty,0);
+  const nt=x.total+rs.reduce((a,r)=>a+r.total,0),np=(x.paid||0)+rs.reduce((a,r)=>a+r.paid,0);
+  return{left:Math.round((x.qty-rq)*1e9)/1e9,out:nt-np};
+}
+function retForm(id){
+  const x=S.find(z=>z.id===id);if(!x||x.ret)return;
+  const r=retInfo(x);
+  if(r.left<=1e-9){flash('Бу сотув аллақачон қайтарилган');return}
+  const calc=n=>{const t=Math.round(n*x.price*100)/100;const dr=x.cust?Math.min(t,Math.max(0,Math.min(r.out,custBal(x.cust)))):0;return{t,dr,cash:t-dr}};
+  const f=calc(r.left);
+  modal('Қайтариш: '+x.name,[
+    {k:'i',t:'info',l:'Сотилган: '+fm(x.qty)+' × '+fm(x.price)+' = '+fm(x.total)+' сўм. Қайтариш мумкин: '+fm(r.left)+'. Ҳаммаси қайтарилса кассадан '+fm(f.cash)+' сўм қайтарилади'+(f.dr>0.5?', '+fm(f.dr)+' сўм мижоз қарзидан ечилади':'')+'. Товар омборга қайтади.'},
+    {k:'qty',l:'Нечтасини қайтарамиз',t:'number',v:r.left}],
+  async v=>{
+    const n=num(v.qty);
+    if(n<=0)return 'Сонини ёзинг';
+    if(n>r.left+1e-9)return 'Қайтариш мумкин: '+fm(r.left)+' тадан кўп эмас';
+    const c=calc(n);
+    await db.collection('sales').add({ts:Date.now(),ret:x.id,pid:x.pid,name:x.name,qty:-n,price:x.price,cost:x.cost,total:-c.t,paid:-c.cash,cust:x.cust||'',ph:x.ph||'',by:x.by||'Эга',rby:me||'Эга',lit:isLit(x)});
+    const p=P.find(z=>z.id===x.pid);
+    if(p){const u=isLit(x)&&p.pack>0?n/p.pack:n;await db.doc('products/'+p.id).update({qty:firebase.firestore.FieldValue.increment(u)})}
+    flash('Қайтарилди ✅ Кассадан '+fm(c.cash)+' сўм қайтарилади'+(c.dr>0.5?', қарздан '+fm(c.dr)+' сўм ечилди':''));
+  });
+}
+function saleCard(x){
+  if(x.ret)return `<div class="c"><div class="r"><b>↩ ${esc(x.name)}</b><span class="q neg">${fm(x.total)}</span></div><div class="m">${dt(x.ts)} · қайтарилди ${fm(-x.qty)} × ${fm(x.price)}${x.by?' · 👤 '+esc(x.by):''}${x.cust?' · '+esc(x.cust):''} · кассадан қайтарилди ${fm(-x.paid)}${x.rby&&x.rby!==x.by?' ('+esc(x.rby)+')':''}</div></div>`;
+  const r=retInfo(x),rd0=Math.round((x.qty-r.left)*1e9)/1e9,gone=r.left<=1e-9;
+  return `<div class="c"><div class="r"><b>${esc(x.name)}</b><span class="q" ${gone?'style="text-decoration:line-through"':''}>${fm(x.total)}</span></div><div class="m">${dt(x.ts)} · ${fm(x.qty)} × ${fm(x.price)}${x.by?' · 👤 '+esc(x.by):''}${x.cust?' · '+esc(x.cust):''}${x.disc>0?' · чегирма '+fm(x.disc):''}${x.paid<x.total?' · тўланди '+fm(x.paid)+', қарз '+fm(x.total-x.paid):''}${rd0>0?' · <span class="neg">↩ қайтарилган '+fm(rd0)+'</span>':''}</div>${gone?'':`<div class="b"><button data-a="ret" data-id="${esc(x.id)}">↩ Қайтариш</button></div>`}</div>`;
+}
 function rr(){
-  if(!adm){setTab('p');return}
+  if(!adm&&!me){setTab('p');return}
   const t0=today(),n=new Date();
   const from={d:t0,w:t0-6*864e5,m:new Date(n.getFullYear(),n.getMonth(),1).getTime(),a:0}[per];
-  const L=S.filter(s=>s.ts>=from),PY=Y.filter(y=>y.ts>=from&&y.amt>0);
-  const sold=L.reduce((a,s)=>a+s.total,0),got=L.reduce((a,s)=>a+Math.min(s.paid||0,s.total),0),newDebt=sold-got;
+  const L=S.filter(s=>s.ts>=from&&(adm||s.by===me)),PY=Y.filter(y=>y.ts>=from&&y.amt>0&&(adm||y.by===me));
+  const sold=L.reduce((a,s)=>a+s.total,0),got=L.reduce((a,s)=>a+pdAmt(s),0),newDebt=sold-got;
   const payIn=PY.reduce((a,y)=>a+y.amt,0),cash=got+payIn;
   const pr=L.reduce((a,s)=>a+(s.price-s.cost)*s.qty,0);
-  const stock=P.reduce((a,p)=>a+(p.qty||0)*bu(p),0),dbt=debts().reduce((a,e)=>a+e[1],0);
+  const RL=L.filter(s=>s.ret),retSum=-RL.reduce((a,s)=>a+s.total,0);
   const pb=[['d','Бугун'],['w','7 кун'],['m','Ой'],['a','Ҳаммаси']].map(x=>`<button class="tb ${per===x[0]?'on':''}" data-a="per" data-p="${x[0]}">${x[1]}</button>`).join('');
-  const E=[...L.map(s=>({ts:s.ts,s})),...PY.map(y=>({ts:y.ts,y}))].sort((a,b)=>b.ts-a.ts).slice(0,40);
+  const E=[...L.map(s=>({ts:s.ts,s})),...PY.map(y=>({ts:y.ts,y}))].sort((a,b)=>b.ts-a.ts).slice(0,60);
+  const G=[`<div class="c"><span>Сотилган (соф)</span><b>${fm(sold)}</b></div>`,`<div class="c"><span>Қарзга берилган</span><b class="${newDebt>0?'neg':''}">${fm(newDebt)}</b></div>`,`<div class="c"><span>↩ Қайтарилган</span><b class="${retSum>0?'neg':''}">${fm(retSum)}</b></div>`];
+  if(adm){
+    const stock=P.reduce((a,p)=>a+(p.qty||0)*bu(p),0),dbt=debts().reduce((a,e)=>a+e[1],0);
+    G.push(`<div class="c"><span>Жами қарзлар</span><b class="neg">${fm(dbt)}</b></div>`,`<div class="c"><span>Соф фойда (сотувдан)</span><b class="${hid?'':pr>=0?'pos':'neg'}">${hid?'•••':fm(pr)}</b></div>`,`<div class="c" style="grid-column:1/-1"><span>Омбордаги товар (кирим нархида)</span><b>${hid?'•••':fm(stock)}</b></div>`);
+  }
+  const who=adm?Object.entries(L.reduce((o,s)=>{const k=s.by||'Эга';o[k]=(o[k]||0)+s.total;return o},{})).map(e=>`<div class="m">👤 ${esc(e[0])}: ${fm(e[1])} сўм</div>`).join(''):`<p class="m">👤 ${esc(me)} · менинг ҳисобим</p>`;
   $('#main').innerHTML=`<div class="tabs">${pb}</div>
-  <div class="c"><span>💰 Кассага тушди</span><div class="q pos" style="font-size:24px">${fm(cash)} сўм</div><div class="m">сотувдан: ${fm(got)} · қарз тўловлари: ${fm(payIn)}</div></div>
-  <div class="g"><div class="c"><span>Сотилган (жами)</span><b>${fm(sold)}</b></div><div class="c"><span>Қарзга берилган</span><b class="${newDebt>0?'neg':''}">${fm(newDebt)}</b></div>
-  <div class="c"><span>Жами қарзлар</span><b class="neg">${fm(dbt)}</b></div><div class="c"><span>Соф фойда (сотувдан)</span><b class="${hid?'':pr>=0?'pos':'neg'}">${hid?'•••':fm(pr)}</b></div>
-  <div class="c" style="grid-column:1/-1"><span>Омбордаги товар (кирим нархида)</span><b>${hid?'•••':fm(stock)}</b></div></div>
-  ${Object.entries(L.reduce((o,s)=>{const k=s.by||'Эга';o[k]=(o[k]||0)+s.total;return o},{})).map(e=>`<div class="m">👤 ${esc(e[0])}: ${fm(e[1])} сўм</div>`).join('')}<p class="m">Сотувлар: ${L.length} та · сумма сўмда</p>`+E.map(x=>x.s?`<div class="c"><div class="r"><b>${esc(x.s.name)}</b><span class="q">${fm(x.s.total)}</span></div><div class="m">${dt(x.s.ts)} · ${fm(x.s.qty)} × ${fm(x.s.price)}${x.s.by?' · 👤 '+esc(x.s.by):''}${x.s.cust?' · '+esc(x.s.cust):''}${x.s.paid<x.s.total?' · тўланди '+fm(x.s.paid)+', қарз '+fm(x.s.total-x.s.paid):''}</div></div>`:`<div class="c"><div class="r"><b>💵 Қарз тўлови</b><span class="q pos">+${fm(x.y.amt)}</span></div><div class="m">${dt(x.y.ts)} · ${esc(x.y.cust)}</div></div>`).join('');
+  <div class="c"><span>💰 ${adm?'Кассага тушди':'Менинг кассам'}</span><div class="q pos" style="font-size:24px">${fm(cash)} сўм</div><div class="m">сотувдан: ${fm(got)} · қарз тўловлари: ${fm(payIn)}${retSum>0?' · қайтарилган пул ҳисобга олинган':''}</div></div>
+  <div class="g">${G.join('')}</div>
+  ${who}<p class="m">Сотувлар: ${L.length-RL.length} та · қайтаришлар: ${RL.length} та · сумма сўмда</p>`+E.map(x=>x.s?saleCard(x.s):`<div class="c"><div class="r"><b>💵 Қарз тўлови</b><span class="q pos">+${fm(x.y.amt)}</span></div><div class="m">${dt(x.y.ts)} · ${esc(x.y.cust)}</div></div>`).join('');
 }
 function render(){tab==='p'?rp():tab==='d'?rd():rr();renderDue()}
 function setTab(t){
-  if(t==='r'&&!adm)t='p';
+  if(t==='r'&&!adm&&!me)t='p';
   tab=t;
   document.querySelectorAll('#sticky .tabs .tb').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   $('#top').hidden=t!=='p';$('#cr').hidden=t!=='p';
@@ -236,6 +275,7 @@ function sellForm(p,bulk){
   modal((bulk?'Литрлаб сотиш: ':'Сотиш: ')+p.name,[
     {k:'qty',l:bulk?'Неча литр (қолдиқ: '+Math.round((p.qty||0)*pk*100)/100+' л)':'Нечта (қолдиқ: '+fm(p.qty)+')',t:'number',v:1},
     {k:'price',l:bulk?'1 литр нархи':'Нархи (1 дона)',t:'number',v:bulk?(p.lp||Math.round(p.sell/pk)):p.sell},
+    {k:'disc',l:'Чегирма — жами, сўмда (ихтиёрий, масалан 3000)',t:'number'},
     {k:'cust',l:'Мижоз исми (насия бўлса ёзинг)',list:1},
     {k:'ph',l:'Мижоз телефони (насия бўлса)',t:'tel'},
     {k:'paid',l:'Тўланган сумма (бўш = тўлиқ тўланди)',t:'number'},...DUEF],
@@ -243,9 +283,10 @@ function sellForm(p,bulk){
     const c=P.find(x=>x.id===p.id)||p,n=num(v.qty),pr=num(v.price);
     if(n<=0)return 'Сонини ёзинг';
     if(c.cur==='usd'&&!(rate>0))return 'Аввал юқоридан доллар курсини киритинг';const u=pk?n/pk:n;if(u>(c.qty||0)+1e-6)return 'Қолдиқда '+(pk?Math.round((c.qty||0)*pk*100)/100+' л':fm(c.qty)+' дона')+' бор';
-    const total=n*pr,paid=v.paid===''?total:Math.min(num(v.paid),total);
+    const dc=Math.max(0,num(v.disc));if(dc>n*pr+1e-6)return 'Чегирма сотув суммасидан катта бўлмасин';
+    const total=Math.round((n*pr-dc)*100)/100,paid=v.paid===''?total:Math.min(num(v.paid),total);
     if(paid<total&&!v.cust)return 'Насия учун мижоз исмини ёзинг';
-    await db.collection('sales').add({ts:Date.now(),pid:c.id,name:pk?c.name+' (литр)':c.name,qty:n,price:pr,cost:pk?bu(c)/pk:bu(c),total,paid,cust:v.cust,ph:v.ph,by:me||'Эга'});
+    await db.collection('sales').add({ts:Date.now(),pid:c.id,name:pk?c.name+' (литр)':c.name,qty:n,price:pr-dc/n,disc:dc,cost:pk?bu(c)/pk:bu(c),total,paid,cust:v.cust,ph:v.ph,by:me||'Эга',lit:!!pk});
     if(paid<total){const dv=dueFrom(v);if(dv)await db.collection('dues').add({cust:v.cust,due:dv,ts:Date.now()})}
     await db.doc('products/'+c.id).set({...strip(c),qty:Math.round(((c.qty||0)-u)*1e9)/1e9});
   });
@@ -253,7 +294,7 @@ function sellForm(p,bulk){
 function payForm(c){
   modal('Тўлов: '+c,[{k:'amt',l:'Тўланган сумма (сўм)',t:'number'},{k:'ph',l:'Телефон рақами (ихтиёрий)',t:'tel'}],async v=>{
     const a=num(v.amt);if(a<=0&&!v.ph)return 'Суммани ёки телефонни ёзинг';
-    await db.collection('pays').add({ts:Date.now(),cust:c,amt:a,ph:v.ph});
+    await db.collection('pays').add({ts:Date.now(),cust:c,amt:a,ph:v.ph,by:me||'Эга'});
   });
 }
 
@@ -263,6 +304,7 @@ document.addEventListener('click',e=>{
   const a=b.dataset.a,id=b.dataset.id,p=P.find(x=>x.id===id);
   if(!adm&&(a==='ed'||a==='in'||a==='del'))return;
   if(a==='per'){per=b.dataset.p;rr()}
+  else if(a==='ret')retForm(id);
   else if(a==='ed'&&p)prodForm(p);
   else if(a==='in'&&p)inForm(p);
   else if(a==='sell'&&p)sellForm(p);
@@ -494,7 +536,8 @@ function cartForm(){
     const lab=p?(it.lit?p.name+' — литрлаб (қолдиқ: '+Math.round((p.qty||0)*p.pack*100)/100+' л)':p.name+' (қолдиқ: '+fm(p.qty)+')'):it.name;
     fs.push({k:'it'+i,t:'pair',l:lab,vq:it.qty,vp:it.price});
   });
-  fs.push({k:'cust',l:'Мижоз исми (насия бўлса ёзинг)',v:ccust,list:1},
+  fs.push({k:'disc',l:'Чегирма — саватга жами, сўмда (ихтиёрий, масалан 3000)',t:'number'},
+    {k:'cust',l:'Мижоз исми (насия бўлса ёзинг)',v:ccust,list:1},
     {k:'ph',l:'Мижоз телефони (насия бўлса)',t:'tel',v:cph},
     {k:'paid',l:'Тўланган сумма (бўш = тўлиқ тўланди)',t:'number'},...DUEF);
   modal('Сават',fs,async v=>{
@@ -510,16 +553,18 @@ function cartForm(){
       items.push({it,id:p.id,n,pr,u,lit:!!it.lit});
     }
     if(!items.length)return 'Саватда товар йўқ';
-    const total=items.reduce((a,x)=>a+x.n*x.pr,0);
+    const gross=items.reduce((a,x)=>a+x.n*x.pr,0),dc=Math.max(0,num(v.disc));
+    if(dc>gross+1e-6)return 'Чегирма жами суммадан катта бўлмасин';
+    const total=Math.round((gross-dc)*100)/100;
     const paidAll=v.paid===''?total:Math.min(num(v.paid),total);
     if(paidAll<total&&!v.cust)return 'Насия учун мижоз исмини ёзинг';
     const dueV=dueFrom(v);
     let left=paidAll;const rem={};
     for(const x of items){
       const c=P.find(y=>y.id===x.id);if(!c)continue;
-      const t=x.n*x.pr,pd=Math.min(left,t);left-=pd;
+      const ld=gross>0?dc*(x.n*x.pr)/gross:0,t=Math.round((x.n*x.pr-ld)*100)/100,pd=Math.min(left,t);left-=pd;
       const cost=x.lit?bu(c)/c.pack:bu(c);
-      await db.collection('sales').add({ts:Date.now(),pid:c.id,name:x.lit?c.name+' (литр)':c.name,qty:x.n,price:x.pr,cost,total:t,paid:pd,cust:v.cust,ph:v.ph,by:me||'Эга'});
+      await db.collection('sales').add({ts:Date.now(),pid:c.id,name:x.lit?c.name+' (литр)':c.name,qty:x.n,price:x.pr-ld/x.n,disc:Math.round(ld*100)/100,cost,total:t,paid:pd,cust:v.cust,ph:v.ph,by:me||'Эга',lit:x.lit});
       const base=rem[c.id]!==undefined?rem[c.id]:(c.qty||0);
       rem[c.id]=Math.round((base-x.u)*1e9)/1e9;
       await db.doc('products/'+c.id).set({...strip(c),qty:rem[c.id]});
@@ -580,6 +625,8 @@ function gate(){
   if(me&&!adm&&wl&&!W.some(x=>x.name===me))me=null;
   $('#lg').style.display=(adm||me)?'none':'flex';
   $('#lt').hidden=!(adm||me);$('#lt').textContent='🚪 '+(adm?'Эга':me)+' · Чиқиш';
+  const rtb=document.querySelector('.tb[data-t="r"]');rtb.hidden=!(adm||me);rtb.textContent=adm?'Ҳисобот':'Менинг ҳисобим';
+  if(!adm&&!me&&tab==='r')setTab('p');
 }
 $('#lo').onclick=async()=>{
   const n=$('#ln').value.trim().toLowerCase();
@@ -604,9 +651,8 @@ function workForm(){if(!adm)return;
 }
 $('#wb').onclick=workForm;
 function applyRole(){
-  $('#add').hidden=!adm;$('#xr').hidden=!adm;$('#wb').hidden=!adm;gate();$('#hb').hidden=!adm;$('#rbtn').hidden=!adm;document.querySelector('.tb[data-t="r"]').hidden=!adm;
-  if(!adm&&tab==='r'){setTab('p');return}
-  if(!adm&&!hid)setHid(true);
+  $('#add').hidden=!adm;$('#xr').hidden=!adm;$('#wb').hidden=!adm;gate();$('#hb').hidden=!adm;$('#rbtn').hidden=!adm;
+    if(!adm&&!hid)setHid(true);
   if(loaded)render();
 }
 applyRole();
