@@ -45,6 +45,24 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 #cam{position:fixed;inset:0;background:#000;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px}
 #vid{max-width:100%;max-height:70vh;border-radius:12px}
 #cam p{color:#fff;margin:0;font-size:14px}
+.dr{display:flex;justify-content:space-between;align-items:baseline;gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--bd);border-radius:0;background:none;color:var(--tx);padding:10px 2px;font-size:15px}
+.dr:last-child{border-bottom:0}
+button.dr{cursor:pointer}
+.no{display:inline-block;flex:none;min-width:26px;height:26px;line-height:26px;text-align:center;border-radius:13px;background:var(--bd);color:var(--tx);font-size:12px;font-weight:700;margin-right:8px}
+#pl{display:none}
+@page{margin:0}
+@media print{
+body>*:not(#pl){display:none!important}
+body::before{display:none!important}
+:root{padding:0!important}
+body{background:#fff!important}
+#pl{display:block}
+.lb{width:48mm;margin:0 auto;padding:3mm 0;page-break-after:always;color:#000;font-family:Arial,sans-serif;text-align:center}
+.lb .n{font-weight:700;font-size:14px;line-height:1.15;max-height:3.5em;overflow:hidden}
+.lb .p{font-weight:700;font-size:20px;margin:3px 0}
+.lb .c{font-size:11px;margin-bottom:2px}
+.lb svg{width:100%;height:auto}
+}
 </style>
 </head>
 <body>
@@ -66,12 +84,14 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 <input type="file" id="fi" accept=".xls,.xlsx" hidden>
 <div id="main"><p class="mu">Юкланмоқда…</p></div>
 </div>
+<div id="pl"></div>
 <datalist id="dlc"></datalist>
 <div id="cb" hidden style="position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--cd);border-top:1px solid var(--bd);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))"><div class="row" style="max-width:720px;margin:0 auto;align-items:center"><div id="ct" style="flex:1;font-weight:600;font-size:14px"></div><button class="pri" id="co">Кўриш</button><button id="cc">✕</button></div></div>
 <div id="cam" hidden><video id="vid" playsinline muted></video><p>Штрих-кодни камерага кўрсатинг</p><button id="cx">Ёпиш</button></div>
 <div id="lg" style="display:none;position:fixed;inset:0;z-index:50;background:Canvas;color:CanvasText;align-items:center;justify-content:center;padding:16px"><div class="mod" style="width:100%;max-width:340px"><h3>Кириш</h3><input id="ln" placeholder="Исмингиз (эга: email)" autocomplete="off"><input id="lp" type="password" placeholder="ПИН-код (эга: парол)" style="margin-top:8px"><p id="le" class="err"></p><button id="lo" class="pri" style="width:100%">Кириш</button></div></div>
 <div id="ov" hidden><div class="mod"><h3 id="mt"></h3><div id="mf"></div><p id="me" class="err"></p><div class="row"><button id="mc">Бекор</button><button id="mo" class="pri">Сақлаш</button></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-app-compat.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-auth-compat.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-firestore-compat.min.js"></script>
@@ -96,16 +116,16 @@ function qtxt(p){
   if(p.pack>0){const L=Math.round((p.qty||0)*p.pack*100)/100,w=Math.floor(L/p.pack+1e-9),r=Math.round((L-w*p.pack)*100)/100;t=w+' дона'+(r>0?' + '+r+' л':'')}
   return `<span class="q ${z}">${t}</span>`;
 }
-function card(p){
-  return `<div class="c"><div class="r"><b>${esc(p.name)}</b>${qtxt(p)}</div>
+function card(p,n){
+  return `<div class="c"><div class="r"><span style="display:flex;align-items:baseline;min-width:0"><span class="no">${n}</span><b>${esc(p.name)}</b></span>${qtxt(p)}</div>
   <div class="m">${p.code?esc(p.code)+(cc[String(p.code).trim().toLowerCase()]>1?' <span class="neg">⚠ код такрор</span>':'')+' · ':''}${hid?'':'кирим '+buyTxt(p)+' · '}сотув ${fm(p.sell)}${p.pack>0&&p.lp?' · 1 л '+fm(p.lp):''} сўм</div>
-  <div class="b"><button class="pri" data-a="sell" data-id="${esc(p.id)}">Сотиш</button><button class="pri" data-a="cart" data-id="${esc(p.id)}">+ Саватга</button>${p.pack>0?`<button class="pri" data-a="cartl" data-id="${esc(p.id)}">+ Литр саватга</button>`:''}${p.pack>0?`<button class="pri" data-a="bulk" data-id="${esc(p.id)}">Литрлаб</button>`:''}${adm?`<button data-a="in" data-id="${esc(p.id)}">+ Кирим</button><button data-a="ed" data-id="${esc(p.id)}">Таҳрир</button><button data-a="del" data-id="${esc(p.id)}">${armed===p.id?'Аниқми?':'Ўчириш'}</button>`:''}</div></div>`;
+  <div class="b"><button class="pri" data-a="sell" data-id="${esc(p.id)}">Сотиш</button><button class="pri" data-a="cart" data-id="${esc(p.id)}">+ Саватга</button>${p.pack>0?`<button class="pri" data-a="cartl" data-id="${esc(p.id)}">+ Литр саватга</button>`:''}${p.pack>0?`<button class="pri" data-a="bulk" data-id="${esc(p.id)}">Литрлаб</button>`:''}${adm?`<button data-a="in" data-id="${esc(p.id)}">+ Кирим</button><button data-a="ed" data-id="${esc(p.id)}">Таҳрир</button><button data-a="lbl" data-id="${esc(p.id)}">🏷 Этикетка</button><button data-a="del" data-id="${esc(p.id)}">${armed===p.id?'Аниқми?':'Ўчириш'}</button>`:''}</div></div>`;
 }
 function rp(){
   cc={};P.forEach(p=>{const z=String(p.code||'').trim().toLowerCase();if(z)cc[z]=(cc[z]||0)+1});
   const k=q.trim().toLowerCase();
   const a=P.filter(p=>!k||(p.name||'').toLowerCase().includes(k)||(p.code||'').toLowerCase().includes(k)).sort((x,y)=>(x.name||'').localeCompare(y.name||''));
-  $('#main').innerHTML=a.length?a.map(card).join(''):`<p class="mu">${P.length?'Топилмади':adm?'Ҳали товар йўқ. «+ Янги» тугмасини босинг.':'Ҳали товар йўқ.'}</p>`;
+  $('#main').innerHTML=a.length?a.map((p,i)=>card(p,i+1)).join(''):`<p class="mu">${P.length?'Топилмади':adm?'Ҳали товар йўқ. «+ Янги» тугмасини босинг.':'Ҳали товар йўқ.'}</p>`;
 }
 function debts(){
   const b={};
@@ -165,31 +185,102 @@ function retForm(id){
   });
 }
 function saleCard(x){
-  if(x.ret)return `<div class="c"><div class="r"><b>↩ ${esc(x.name)}</b><span class="q neg">${fm(x.total)}</span></div><div class="m">${dt(x.ts)} · қайтарилди ${fm(-x.qty)} × ${fm(x.price)}${x.by?' · 👤 '+esc(x.by):''}${x.cust?' · '+esc(x.cust):''} · кассадан қайтарилди ${fm(-x.paid)}${x.rby&&x.rby!==x.by?' ('+esc(x.rby)+')':''}</div></div>`;
+  if(x.ret)return `<div class="c"><div class="r"><b>↩ ${esc(x.name)}</b><span class="q neg">${fm(x.total)}</span></div><div class="m">${dt(x.ts)} · қайтарилди ${fm(-x.qty)} × ${fm(x.price)}${x.by?' · 👤 '+esc(x.by):''}${x.cust?' · '+esc(x.cust):''} · кассадан қайтарилди ${fm(-x.paid)}${x.rby&&x.rby!==x.by?' ('+esc(x.rby)+')':''}</div>${adm?`<div class="b"><button data-a="dsale" data-id="${esc(x.id)}">🗑 Ўчириш</button></div>`:''}</div>`;
   const r=retInfo(x),rd0=Math.round((x.qty-r.left)*1e9)/1e9,gone=r.left<=1e-9;
-  return `<div class="c"><div class="r"><b>${esc(x.name)}</b><span class="q" ${gone?'style="text-decoration:line-through"':''}>${fm(x.total)}</span></div><div class="m">${dt(x.ts)} · ${fm(x.qty)} × ${fm(x.price)}${x.by?' · 👤 '+esc(x.by):''}${x.cust?' · '+esc(x.cust):''}${x.disc>0?' · чегирма '+fm(x.disc):''}${x.paid<x.total?' · тўланди '+fm(x.paid)+', қарз '+fm(x.total-x.paid):''}${rd0>0?' · <span class="neg">↩ қайтарилган '+fm(rd0)+'</span>':''}</div>${gone?'':`<div class="b"><button data-a="ret" data-id="${esc(x.id)}">↩ Қайтариш</button></div>`}</div>`;
+  return `<div class="c"><div class="r"><b>${esc(x.name)}</b><span class="q" ${gone?'style="text-decoration:line-through"':''}>${fm(x.total)}</span></div><div class="m">${dt(x.ts)} · ${fm(x.qty)} × ${fm(x.price)}${x.by?' · 👤 '+esc(x.by):''}${x.cust?' · '+esc(x.cust):''}${x.disc>0?' · чегирма '+fm(x.disc):''}${x.paid<x.total?' · тўланди '+fm(x.paid)+', қарз '+fm(x.total-x.paid):''}${rd0>0?' · <span class="neg">↩ қайтарилган '+fm(rd0)+'</span>':''}</div>${(gone&&!adm)?'':`<div class="b">${gone?'':`<button data-a="ret" data-id="${esc(x.id)}">↩ Қайтариш</button>`}${adm?`<button data-a="dsale" data-id="${esc(x.id)}">🗑 Ўчириш</button>`:''}</div>`}</div>`;
+}
+const DAY=864e5;
+let xd=0;
+function range(){
+  const t0=today(),n=new Date();
+  if(per==='x')return[xd,xd+DAY];
+  return[{d:t0,w:t0-6*DAY,t:t0-29*DAY,y:new Date(n.getFullYear(),0,1).getTime(),a:0}[per]||0,Infinity];
+}
+function plabel(){
+  return per==='x'?dd(xd):{d:'Бугун',w:'Охирги 7 кун',t:'Охирги 30 кун',y:new Date().getFullYear()+' йил',a:'Ҳаммаси'}[per];
+}
+const ymd=ts=>{const d=new Date(ts),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())};
+function withRets(list){
+  const ids=new Set(list.filter(s=>!s.ret).map(s=>s.id));
+  return[...list,...S.filter(r=>r.ret&&ids.has(r.ret)&&!list.includes(r))];
+}
+async function wipe(Ss,Ys,restore){
+  const inc={};
+  if(restore)Ss.forEach(s=>{const p=P.find(z=>z.id===s.pid);if(!p)return;const u=isLit(s)&&p.pack>0?s.qty/p.pack:s.qty;inc[p.id]=(inc[p.id]||0)+u});
+  const ops=[...Ss.map(s=>b=>b.delete(db.doc('sales/'+s.id))),...Ys.map(y=>b=>b.delete(db.doc('pays/'+y.id)))];
+  Object.entries(inc).forEach(([id,u])=>ops.push(b=>b.update(db.doc('products/'+id),{qty:firebase.firestore.FieldValue.increment(Math.round(u*1e9)/1e9)})));
+  for(let i=0;i<ops.length;i+=400){const b=db.batch();ops.slice(i,i+400).forEach(f=>f(b));await b.commit()}
+}
+const RSEL=d=>({k:'rs',l:'Товар қолдиғи омборга қайтарилсинми?',t:'select',v:d,o:[['1','Ҳа, сотилган товар омборга қайтсин'],['0','Йўқ, қолдиқ ўзгармасин']]});
+function delSale(id){
+  const s=S.find(z=>z.id===id);if(!adm||!s)return;
+  const Ss=withRets([s]),nr=Ss.length-1;
+  modal('Ўчириш: '+(s.name||''),[
+    {k:'i',t:'info',l:dt(s.ts)+' · '+fm(Math.abs(s.qty))+' × '+fm(s.price)+' = '+fm(s.total)+' сўм'+(nr?'. Унга тегишли '+nr+' та қайтариш ҳам ўчади':'')+(s.cust?'. Мижоз қарзи ҳам ўзгаради':'')+'. Бу қайтмайди.'},
+    RSEL('1')],
+  async v=>{await wipe(Ss,[],v.rs==='1');flash('Ўчирилди ✅')});
+  $('#mo').textContent='Ўчириш';
+}
+function delPay(id){
+  const y=Y.find(z=>z.id===id);if(!adm||!y)return;
+  modal('Ўчириш: қарз тўлови',[
+    {k:'i',t:'info',l:dt(y.ts)+' · '+(y.cust||'')+' · '+fm(y.amt)+' сўм. Ўчирсангиз, мижознинг қарзи шунча ошади. Бу қайтмайди.'}],
+  async v=>{await wipe([],[y],false);flash('Ўчирилди ✅')});
+  $('#mo').textContent='Ўчириш';
+}
+function delPer(){
+  if(!adm)return;
+  const[f,t]=range();
+  const Ss=withRets(S.filter(s=>s.ts>=f&&s.ts<t)),Ys=Y.filter(y=>y.ts>=f&&y.ts<t);
+  if(!Ss.length&&!Ys.length){flash('Бу даврда ёзув йўқ');return}
+  const ns=Ss.filter(s=>!s.ret).length,nr=Ss.length-ns;
+  modal('Ўчириш: '+plabel(),[
+    {k:'i',t:'info',l:ns+' та сотув, '+nr+' та қайтариш, '+Ys.length+' та қарз тўлови ўчирилади. Бу қайтмайди. Мижозларнинг қарзлари ҳам шунга қараб ўзгаради. Товарлар рўйхати ва нархлар сақланади.'},
+    RSEL('0'),
+    {k:'ok',l:'Тасдиқлаш учун «учир» деб ёзинг'}],
+  async v=>{
+    if(!['учир','ўчир','uchir'].includes(String(v.ok||'').trim().toLowerCase()))return '«учир» сўзини ёзинг';
+    await wipe(Ss,Ys,v.rs==='1');flash('Ўчирилди ✅ '+plabel());
+  });
+  $('#mo').textContent='Ўчириш';
 }
 function rr(){
   if(!adm&&!me){setTab('p');return}
-  const t0=today(),n=new Date();
-  const from={d:t0,w:t0-6*864e5,m:new Date(n.getFullYear(),n.getMonth(),1).getTime(),a:0}[per];
-  const L=S.filter(s=>s.ts>=from&&(adm||s.by===me)),PY=Y.filter(y=>y.ts>=from&&y.amt>0&&(adm||y.by===me));
+  const[from,to]=range();
+  const L=S.filter(s=>s.ts>=from&&s.ts<to&&(adm||s.by===me)),PY=Y.filter(y=>y.ts>=from&&y.ts<to&&y.amt>0&&(adm||y.by===me));
   const sold=L.reduce((a,s)=>a+s.total,0),got=L.reduce((a,s)=>a+pdAmt(s),0),newDebt=sold-got;
   const payIn=PY.reduce((a,y)=>a+y.amt,0),cash=got+payIn;
   const pr=L.reduce((a,s)=>a+(s.price-s.cost)*s.qty,0);
   const RL=L.filter(s=>s.ret),retSum=-RL.reduce((a,s)=>a+s.total,0);
-  const pb=[['d','Бугун'],['w','7 кун'],['m','Ой'],['a','Ҳаммаси']].map(x=>`<button class="tb ${per===x[0]?'on':''}" data-a="per" data-p="${x[0]}">${x[1]}</button>`).join('');
-  const E=[...L.map(s=>({ts:s.ts,s})),...PY.map(y=>({ts:y.ts,y}))].sort((a,b)=>b.ts-a.ts).slice(0,60);
+  const pb=[['d','Бугун'],['w','7 кун'],['t','30 кун'],['y','Йил'],['a','Ҳаммаси']].map(x=>`<button class="tb ${per===x[0]?'on':''}" style="font-size:13px" data-a="per" data-p="${x[0]}">${x[1]}</button>`).join('');
+  const pick=`<div class="row" style="margin:8px 0;align-items:center"><span class="m" style="white-space:nowrap;margin:0">📅 Бошқа сана:</span><input type="date" id="dpick" value="${per==='x'?ymd(xd):''}"></div>`;
+  const lim=per==='d'||per==='x'?300:40;
+  const E=[...L.map(s=>({ts:s.ts,s})),...PY.map(y=>({ts:y.ts,y}))].sort((a,b)=>b.ts-a.ts).slice(0,lim);
   const G=[`<div class="c"><span>Сотилган (соф)</span><b>${fm(sold)}</b></div>`,`<div class="c"><span>Қарзга берилган</span><b class="${newDebt>0?'neg':''}">${fm(newDebt)}</b></div>`,`<div class="c"><span>↩ Қайтарилган</span><b class="${retSum>0?'neg':''}">${fm(retSum)}</b></div>`];
   if(adm){
     const stock=P.reduce((a,p)=>a+(p.qty||0)*bu(p),0),dbt=debts().reduce((a,e)=>a+e[1],0);
     G.push(`<div class="c"><span>Жами қарзлар</span><b class="neg">${fm(dbt)}</b></div>`,`<div class="c"><span>Соф фойда (сотувдан)</span><b class="${hid?'':pr>=0?'pos':'neg'}">${hid?'•••':fm(pr)}</b></div>`,`<div class="c" style="grid-column:1/-1"><span>Омбордаги товар (кирим нархида)</span><b>${hid?'•••':fm(stock)}</b></div>`);
   }
   const who=adm?Object.entries(L.reduce((o,s)=>{const k=s.by||'Эга';o[k]=(o[k]||0)+s.total;return o},{})).map(e=>`<div class="m">👤 ${esc(e[0])}: ${fm(e[1])} сўм</div>`).join(''):`<p class="m">👤 ${esc(me)} · менинг ҳисобим</p>`;
-  $('#main').innerHTML=`<div class="tabs">${pb}</div>
-  <div class="c"><span>💰 ${adm?'Кассага тушди':'Менинг кассам'}</span><div class="q pos" style="font-size:24px">${fm(cash)} сўм</div><div class="m">сотувдан: ${fm(got)} · қарз тўловлари: ${fm(payIn)}${retSum>0?' · қайтарилган пул ҳисобга олинган':''}</div></div>
+  let tbl='';
+  if(per!=='x'){
+    const mon=per==='y'||per==='a',B={};
+    const kf=ts=>{const d=new Date(ts);return mon?d.getFullYear()*100+d.getMonth():d.setHours(0,0,0,0)};
+    const bk=ts=>B[kf(ts)]||(B[kf(ts)]={n:0,s:0});
+    L.forEach(s=>{const o=bk(s.ts);if(!s.ret)o.n++;o.s+=s.total});
+    PY.forEach(y=>bk(y.ts));
+    const ks=Object.keys(B).map(Number).sort((a,b)=>b-a);
+    tbl=ks.length?`<div class="c" style="padding:4px 12px"><div class="m" style="margin:6px 0">${mon?'Ойлар бўйича савдо':'Кунлар бўйича савдо (кунни босинг)'}</div>`+ks.map(k=>{
+      const o=B[k],lb=mon?String(k%100+1).padStart(2,'0')+'.'+Math.floor(k/100):dd(k);
+      const inner=`<span><b>${lb}</b><span class="m"> · ${o.n} та сотув</span></span><span class="q">${fm(o.s)}</span>`;
+      return mon?`<div class="dr">${inner}</div>`:`<button class="dr" data-a="day" data-t="${k}">${inner}</button>`;
+    }).join('')+'</div>':'';
+  }
+  const delb=adm?`<button data-a="dper" style="width:100%;margin-top:10px">🗑 «${esc(plabel())}» ёзувларини ўчириш</button>`:'';
+  $('#main').innerHTML=`<div class="tabs">${pb}</div>${pick}
+  <div class="c"><span>💰 ${adm?'Кассага тушди':'Менинг кассам'} · ${esc(plabel())}</span><div class="q pos" style="font-size:24px">${fm(cash)} сўм</div><div class="m">сотувдан: ${fm(got)} · қарз тўловлари: ${fm(payIn)}${retSum>0?' · қайтарилган пул ҳисобга олинган':''}</div></div>
   <div class="g">${G.join('')}</div>
-  ${who}<p class="m">Сотувлар: ${L.length-RL.length} та · қайтаришлар: ${RL.length} та · сумма сўмда</p>`+E.map(x=>x.s?saleCard(x.s):`<div class="c"><div class="r"><b>💵 Қарз тўлови</b><span class="q pos">+${fm(x.y.amt)}</span></div><div class="m">${dt(x.y.ts)} · ${esc(x.y.cust)}</div></div>`).join('');
+  ${who}<p class="m">Сотувлар: ${L.length-RL.length} та · қайтаришлар: ${RL.length} та · сумма сўмда</p>${tbl}${delb}`+E.map(x=>x.s?saleCard(x.s):`<div class="c"><div class="r"><b>💵 Қарз тўлови</b><span class="q pos">+${fm(x.y.amt)}</span></div><div class="m">${dt(x.y.ts)} · ${esc(x.y.cust)}</div>${adm?`<div class="b"><button data-a="dpay" data-id="${esc(x.y.id)}">🗑 Ўчириш</button></div>`:''}</div>`).join('');
 }
 function render(){tab==='p'?rp():tab==='d'?rd():rr();renderDue()}
 function setTab(t){
@@ -201,7 +292,7 @@ function setTab(t){
 }
 
 function modal(title,fs,ok){
-  $('#mt').textContent=title;fillDl();
+  $('#mt').textContent=title;$('#mo').textContent='Сақлаш';fillDl();
   $('#mf').innerHTML=fs.map(f=>f.t==='pair'?`<div class="m" style="margin-top:12px"><b>${esc(f.l)}</b></div><div class="row"><input id="f_${f.k}q" type="number" inputmode="decimal" step="any" placeholder="Сони" value="${esc(f.vq??'')}"><input id="f_${f.k}p" type="number" inputmode="decimal" step="any" placeholder="Нархи" value="${esc(f.vp??'')}"></div>`:f.t==='info'?`<p class="m" style="margin:10px 0 0">${esc(f.l)}</p>`:f.t==='select'?`<label>${esc(f.l)}<select id="f_${f.k}">${f.o.map(o=>`<option value="${esc(o[0])}"${f.v===o[0]?' selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`:`<label>${esc(f.l)}<input id="f_${f.k}" type="${f.t||'text'}" ${f.t==='number'?'inputmode="decimal" step="any"':''} value="${esc(f.v??'')}" ${f.list?'list="dlc" autocomplete="off"':''}></label>`).join('');
   $('#me').textContent='';
   $('#ov').hidden=false;
@@ -291,6 +382,29 @@ function sellForm(p,bulk){
     await db.doc('products/'+c.id).set({...strip(c),qty:Math.round(((c.qty||0)-u)*1e9)/1e9});
   });
 }
+function lblForm(p){
+  if(!adm)return;
+  const code=String(p.code||'').trim();
+  if(!code){flash('Аввал товарга код ёзинг: «Таҳрир» тугмаси');return}
+  modal('Этикетка: '+p.name,[
+    {k:'i',t:'info',l:'Номи, коди, нархи ва штрих-код чиқади. Принтерда қоғоз эни 58 мм бўлсин.'},
+    {k:'n',l:'Нечта этикетка',t:'number',v:1}],
+  async v=>{
+    const n=Math.round(num(v.n));
+    if(n<1||n>200)return 'Сони 1 дан 200 гача бўлсин';
+    if(!window.JsBarcode)return 'Штрих-код кутубхонаси юкланмади. Интернетни текширинг.';
+    const sv=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    try{JsBarcode(sv,code,{format:'CODE128',width:2,height:48,displayValue:true,fontSize:14,margin:0})}
+    catch(e){return 'Код фақат лотин ҳарф ва рақамдан иборат бўлсин (ҳозир: '+code+')'}
+    const w=parseFloat(sv.getAttribute('width')),h=parseFloat(sv.getAttribute('height'));
+    if(w&&h){sv.setAttribute('viewBox','0 0 '+w+' '+h);sv.removeAttribute('width');sv.removeAttribute('height')}
+    const one=`<div class="lb"><div class="n">${esc(p.name)}</div><div class="p">${fm(p.sell)} сўм</div><div class="c">Код: ${esc(code)}</div>${sv.outerHTML}</div>`;
+    $('#pl').innerHTML=one.repeat(n);
+    setTimeout(()=>window.print(),80);
+  });
+  $('#mo').textContent='Чоп этиш';
+}
+window.addEventListener('afterprint',()=>{$('#pl').innerHTML=''});
 function payForm(c){
   modal('Тўлов: '+c,[{k:'amt',l:'Тўланган сумма (сўм)',t:'number'},{k:'ph',l:'Телефон рақами (ихтиёрий)',t:'tel'}],async v=>{
     const a=num(v.amt);if(a<=0&&!v.ph)return 'Суммани ёки телефонни ёзинг';
@@ -302,10 +416,15 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('.tb[data-t]');if(t){setTab(t.dataset.t);return}
   const b=e.target.closest('[data-a]');if(!b)return;
   const a=b.dataset.a,id=b.dataset.id,p=P.find(x=>x.id===id);
-  if(!adm&&(a==='ed'||a==='in'||a==='del'))return;
+  if(!adm&&(a==='ed'||a==='lbl'||a==='in'||a==='del'||a==='dsale'||a==='dpay'||a==='dper'))return;
   if(a==='per'){per=b.dataset.p;rr()}
+  else if(a==='day'){per='x';xd=+b.dataset.t;rr();scrollTo(0,0)}
+  else if(a==='dsale')delSale(id);
+  else if(a==='dpay')delPay(id);
+  else if(a==='dper')delPer();
   else if(a==='ret')retForm(id);
   else if(a==='ed'&&p)prodForm(p);
+  else if(a==='lbl'&&p)lblForm(p);
   else if(a==='in'&&p)inForm(p);
   else if(a==='sell'&&p)sellForm(p);
   else if(a==='bulk'&&p&&p.pack>0)sellForm(p,true);
@@ -319,6 +438,7 @@ document.addEventListener('click',e=>{
     else{armed=id;rp();setTimeout(()=>{if(armed===id){armed=null;if(tab==='p')rp()}},4000)}
   }
 });
+document.addEventListener('change',e=>{if(e.target.id==='dpick'&&e.target.value){const z=e.target.value.split('-').map(Number);xd=new Date(z[0],z[1]-1,z[2]).getTime();per='x';rr()}});
 $('#add').onclick=()=>{if(adm)prodForm(null)};
 $('#sr').oninput=e=>{q=e.target.value;rp()};
 $('#sr').onkeydown=e=>{if(e.key==='Enter')go()};
