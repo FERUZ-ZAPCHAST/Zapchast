@@ -57,11 +57,15 @@ body::before{display:none!important}
 :root{padding:0!important}
 body{background:#fff!important}
 #pl{display:block}
-.lb{width:48mm;margin:0 auto;padding:3mm 0;page-break-after:always;color:#000;font-family:Arial,sans-serif;text-align:center}
-.lb .n{font-weight:700;font-size:14px;line-height:1.15;max-height:3.5em;overflow:hidden}
-.lb .p{font-weight:700;font-size:20px;margin:3px 0}
-.lb .c{font-size:11px;margin-bottom:2px}
-.lb svg{width:100%;height:auto}
+.lb{width:48mm;height:29.5mm;margin:0 auto;padding:1mm 0 0;box-sizing:border-box;overflow:hidden;page-break-after:always;color:#000;font-family:Arial,sans-serif}
+.lb:last-child{page-break-after:auto}
+.lb .t{display:flex;justify-content:space-between;align-items:baseline;line-height:1.1}
+.lb .t b{font-size:16px}
+.lb .t span{font-size:13px;font-weight:700}
+.lb .n{font-size:10px;line-height:1.1;font-weight:700;height:2.2em;overflow:hidden;margin:.6mm 0}
+.lb .bc{padding:0 1.5mm}
+.lb .bc svg{display:block;width:100%;height:10.5mm}
+.lb .d{font-size:10px;text-align:center;letter-spacing:1px;line-height:1.1;margin-top:.4mm}
 }
 </style>
 </head>
@@ -386,19 +390,25 @@ function lblForm(p){
   if(!adm)return;
   const code=String(p.code||'').trim();
   if(!code){flash('Аввал товарга код ёзинг: «Таҳрир» тугмаси');return}
+  let g0=3;try{const z=parseFloat(localStorage.getItem('lg'));if(z>=0&&z<=20)g0=z}catch(e){}
   modal('Этикетка: '+p.name,[
-    {k:'i',t:'info',l:'Номи, коди, нархи ва штрих-код чиқади. Принтерда қоғоз эни 58 мм бўлсин.'},
-    {k:'n',l:'Нечта этикетка',t:'number',v:1}],
+    {k:'i',t:'info',l:'Ўлчами 55×30 мм: тепада нархи ва код, пастда номи ва штрих-код. Принтер созламасида қоғоз эни 58 мм (ёки 55×30 мм) бўлсин.'},
+    {k:'n',l:'Нечта этикетка',t:'number',v:1},
+    {k:'g',l:'Этикеткалар орасидаги бўшлиқ, мм (одатда 2–3)',t:'number',v:g0}],
   async v=>{
-    const n=Math.round(num(v.n));
+    const n=Math.round(num(v.n)),g=Math.max(0,Math.min(20,num(v.g)));
     if(n<1||n>200)return 'Сони 1 дан 200 гача бўлсин';
     if(!window.JsBarcode)return 'Штрих-код кутубхонаси юкланмади. Интернетни текширинг.';
     const sv=document.createElementNS('http://www.w3.org/2000/svg','svg');
-    try{JsBarcode(sv,code,{format:'CODE128',width:2,height:48,displayValue:true,fontSize:14,margin:0})}
+    try{JsBarcode(sv,code,{format:'CODE128',width:2,height:40,displayValue:false,margin:0})}
     catch(e){return 'Код фақат лотин ҳарф ва рақамдан иборат бўлсин (ҳозир: '+code+')'}
     const w=parseFloat(sv.getAttribute('width')),h=parseFloat(sv.getAttribute('height'));
     if(w&&h){sv.setAttribute('viewBox','0 0 '+w+' '+h);sv.removeAttribute('width');sv.removeAttribute('height')}
-    const one=`<div class="lb"><div class="n">${esc(p.name)}</div><div class="p">${fm(p.sell)} сўм</div><div class="c">Код: ${esc(code)}</div>${sv.outerHTML}</div>`;
+    sv.setAttribute('preserveAspectRatio','none');
+    try{localStorage.setItem('lg',String(g))}catch(e){}
+    let st=document.getElementById('pgs');if(!st){st=document.createElement('style');st.id='pgs';document.head.appendChild(st)}
+    st.textContent='@page{size:55mm '+(30+g)+'mm;margin:0}';
+    const one=`<div class="lb"><div class="t"><b>${fm(p.sell)} сўм</b><span>${esc(code)}</span></div><div class="n">${esc(p.name)}</div><div class="bc">${sv.outerHTML}</div><div class="d">${esc(code)}</div></div>`;
     $('#pl').innerHTML=one.repeat(n);
     setTimeout(()=>window.print(),80);
   });
