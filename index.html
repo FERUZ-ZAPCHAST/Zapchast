@@ -57,8 +57,8 @@ body::before{display:none!important}
 :root{padding:0!important}
 body{background:#fff!important}
 #pl{display:block}
-.lb{width:48mm;height:29.5mm;margin:0 auto;padding:1mm 0 0;box-sizing:border-box;overflow:hidden;page-break-after:always;color:#000;font-family:Arial,sans-serif}
-.lb:last-child{page-break-after:auto}
+.lb{width:48mm;height:29.5mm;margin:0 auto;padding:1mm 0 0;box-sizing:border-box;overflow:hidden;break-inside:avoid;page-break-inside:avoid;color:#000;font-family:Arial,sans-serif}
+.lb:last-child{margin-bottom:0!important}
 .lb .t{display:flex;justify-content:space-between;align-items:baseline;line-height:1.1}
 .lb .t b{font-size:16px}
 .lb .t span{font-size:13px;font-weight:700}
@@ -407,7 +407,9 @@ function lblForm(p){
     sv.setAttribute('preserveAspectRatio','none');
     try{localStorage.setItem('lg',String(g))}catch(e){}
     let st=document.getElementById('pgs');if(!st){st=document.createElement('style');st.id='pgs';document.head.appendChild(st)}
-    st.textContent='@page{size:55mm '+(30+g)+'mm;margin:0}';
+    // sahifa bo‘yi enidan katta bo‘lishi shart, aks holda Chrome yotqizib bosadi
+    const s1=30+g,ph=Math.max(49,Math.min(n,Math.floor(210/s1))*s1);
+    st.textContent='@page{size:48mm '+ph+'mm;margin:0}@media print{.lb{margin-bottom:'+g+'mm}}';
     const one=`<div class="lb"><div class="t"><b>${fm(p.sell)} сўм</b><span>${esc(code)}</span></div><div class="n">${esc(p.name)}</div><div class="bc">${sv.outerHTML}</div><div class="d">${esc(code)}</div></div>`;
     $('#pl').innerHTML=one.repeat(n);
     setTimeout(()=>window.print(),80);
