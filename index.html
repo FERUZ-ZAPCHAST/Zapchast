@@ -92,7 +92,7 @@ body{background:#fff!important}
 <div id="pl"></div>
 <datalist id="dlc"></datalist>
 <div id="cb" hidden style="position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--cd);border-top:1px solid var(--bd);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))"><div class="row" style="max-width:720px;margin:0 auto;align-items:center"><div id="ct" style="flex:1;font-weight:600;font-size:14px"></div><button class="pri" id="co">Кўриш</button><button id="cc">✕</button></div></div>
-<div id="cam" hidden><video id="vid" playsinline muted></video><p>Штрих-кодни камерага кўрсатинг</p><button id="cx">Ёпиш</button></div>
+<div id="cam" hidden><video id="vid" playsinline muted></video><p>Штрих-кодни камерага кўрсатинг · 3-версия</p><button id="cx">Ёпиш</button></div>
 <div id="lg" style="display:none;position:fixed;inset:0;z-index:50;background:Canvas;color:CanvasText;align-items:center;justify-content:center;padding:16px"><div class="mod" style="width:100%;max-width:340px"><h3>Кириш</h3><input id="ln" placeholder="Исмингиз (эга: email)" autocomplete="off"><input id="lp" type="password" placeholder="ПИН-код (эга: парол)" style="margin-top:8px"><p id="le" class="err"></p><button id="lo" class="pri" style="width:100%">Кириш</button></div></div>
 <div id="ov" hidden><div class="mod"><h3 id="mt"></h3><div id="mf"></div><p id="me" class="err"></p><div class="row"><button id="mc">Бекор</button><button id="mo" class="pri">Сақлаш</button></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -457,8 +457,8 @@ document.addEventListener('change',e=>{if(e.target.id==='dpick'&&e.target.value)
 $('#add').onclick=()=>{if(adm)prodForm(null)};
 $('#sr').oninput=e=>{hit=[];q=e.target.value;rp()};
 // kamera bilan topilgan tovar: ro‘yxatda ko‘k bilan belgilanadi, sotish oynasi ochilmaydi
-function show(c){
-  const k=c.trim().toLowerCase(),f=P.filter(p=>String(p.code||'').trim().toLowerCase()===k);
+function show(c,found){
+  const k=c.trim().toLowerCase(),f=found||P.filter(p=>String(p.code||'').trim().toLowerCase()===k);
   hit=f.map(p=>p.id);$('#sr').value='';q='';
   if(tab!=='p')setTab('p');rp();
   if(!f.length){flash('Бундай товар топилмади: '+c);return}
@@ -480,7 +480,7 @@ function go(){
   const ex=P.filter(p=>(p.code||'').toLowerCase()===k);
   const r=ex.length?ex:P.filter(p=>(p.name||'').toLowerCase().includes(k)||(p.code||'').toLowerCase().includes(k));
   if(qk&&ex.length===1){const p=ex[0],it=cart.find(x=>x.pid===p.id&&!x.lit);if(it)it.qty+=1;else cart.push({pid:p.id,name:p.name,qty:1,price:p.sell||0});$('#sr').value='';q='';rp();renderCart();flash('✅ '+p.name+' · саватда '+cart.find(x=>x.pid===p.id&&!x.lit).qty+' та');back();return}
-  if(r.length===1){$('#sr').value='';q='';rp();sellForm(r[0])}
+  if(r.length===1){show(r[0].code&&ex.length?k:'',r);back()}
   else if(!r.length)flash('Бундай товар топилмади: '+q);
 }
 let stream=null,scanT=null;
@@ -497,13 +497,14 @@ async function startCam(){
     if(window.ZXing){const Z=ZXing,F=Z.BarcodeFormat;zx=new Z.MultiFormatReader();
       zx.setHints(new Map([[Z.DecodeHintType.POSSIBLE_FORMATS,[F.CODE_128,F.EAN_13,F.EAN_8,F.CODE_39,F.UPC_A,F.QR_CODE]],[Z.DecodeHintType.TRY_HARDER,true]]))}
     const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
-    let turn=false,busy=false;
-    // zaxira o‘quvchi: kadrni navbat bilan to‘g‘ri va 90° burib tekshiradi
+    let turn=0,busy=false;
+    // zaxira o‘quvchi: kadrni navbat bilan 0°, 90°, 45°, 135° burib tekshiradi
     const zread=()=>{
       const w=v.videoWidth,h=v.videoHeight;if(!zx||!w)return '';
-      turn=!turn;cv.width=turn?h:w;cv.height=turn?w:h;
-      if(turn){cx.translate(h,0);cx.rotate(Math.PI/2)}
-      cx.drawImage(v,0,0);
+      const an=[0,90,45,135][turn++%4],d=Math.max(w,h);
+      cv.width=d;cv.height=d;
+      cx.fillStyle='#fff';cx.fillRect(0,0,d,d);
+      cx.translate(d/2,d/2);cx.rotate(an*Math.PI/180);cx.drawImage(v,-w/2,-h/2);
       try{return zx.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)))).getText()}catch(e){return ''}
     };
     scanT=setInterval(async()=>{
@@ -517,7 +518,7 @@ async function startCam(){
           else{stopCam();show(c)}
         }
       }finally{busy=false}
-    },300);
+    },150);
   }catch(e){stopCam();flash('Камера очилмади. Кодни қўлда ёзинг ёки сканерни ишлатинг.')}
 }
 $('#mc').onclick=()=>{$('#ov').hidden=true;back()};
