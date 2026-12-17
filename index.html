@@ -87,13 +87,14 @@ body{background:#fff!important}
 <div id="dn" class="bn" hidden style="cursor:pointer"></div>
 <div class="row" id="xr" hidden style="margin-top:8px"><button id="imp" style="flex:1">📥 Excel’дан киритиш</button><button id="exp" style="flex:1">📤 Excel’га олиш</button></div>
 <input type="file" id="fi" accept=".xls,.xlsx" hidden>
+<div id="req"></div>
 <div id="main"><p class="mu">Юкланмоқда…</p></div>
 </div>
 <div id="pl"></div>
 <datalist id="dlc"></datalist>
 <div id="cb" hidden style="position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--cd);border-top:1px solid var(--bd);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))"><div class="row" style="max-width:720px;margin:0 auto;align-items:center"><div id="ct" style="flex:1;font-weight:600;font-size:14px"></div><button class="pri" id="co">Кўриш</button><button id="cc">✕</button></div></div>
 <div id="cam" hidden><video id="vid" playsinline muted></video><p>Штрих-кодни камерага кўрсатинг · 3-версия</p><button id="cx">Ёпиш</button></div>
-<div id="lg" style="display:none;position:fixed;inset:0;z-index:50;background:Canvas;color:CanvasText;align-items:center;justify-content:center;padding:16px"><div class="mod" style="width:100%;max-width:340px"><h3>Кириш</h3><input id="ln" placeholder="Исмингиз (эга: email)" autocomplete="off"><input id="lp" type="password" placeholder="ПИН-код (эга: парол)" style="margin-top:8px"><p id="le" class="err"></p><button id="lo" class="pri" style="width:100%">Кириш</button></div></div>
+<div id="lg" style="display:none;position:fixed;inset:0;z-index:50;background:Canvas;color:CanvasText;align-items:center;justify-content:center;padding:16px"><div class="mod" style="width:100%;max-width:340px"><h3>Кириш</h3><input id="ln" placeholder="Исмингиз (эга: email)" autocapitalize="off" autocomplete="off"><input id="lp" type="password" placeholder="Парол" style="margin-top:8px"><p id="le" class="err"></p><button id="lo" class="pri" style="width:100%">Кириш</button></div></div>
 <div id="ov" hidden><div class="mod"><h3 id="mt"></h3><div id="mf"></div><p id="me" class="err"></p><div class="row"><button id="mc">Бекор</button><button id="mo" class="pri">Сақлаш</button></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
@@ -794,35 +795,70 @@ $('#dn').onclick=()=>setTab('d');
 let adm=false,me=null,W=[],wl=false;
 async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function gate(){
-  if(!adm&&!me){try{const s=JSON.parse(localStorage.getItem('wk'));const w=s&&W.find(x=>x.name===s.n&&x.h===s.h);if(w)me=w.name}catch(e){}}
-  if(me&&!adm&&wl&&!W.some(x=>x.name===me))me=null;
   $('#lg').style.display=(adm||me)?'none':'flex';
   $('#lt').hidden=!(adm||me);$('#lt').textContent='🚪 '+(adm?'Эга':me)+' · Чиқиш';
   const rtb=document.querySelector('.tb[data-t="r"]');rtb.hidden=!(adm||me);rtb.textContent=adm?'Ҳисобот':'Менинг ҳисобим';
   if(!adm&&!me&&tab==='r')setTab('p');
 }
+const lid=n=>sha(n.trim().toLowerCase());
 $('#lo').onclick=async()=>{
-  const n=$('#ln').value.trim().toLowerCase();
-  if(n.includes('@')){try{await firebase.auth().signInWithEmailAndPassword(n,$('#lp').value);$('#le').textContent='';$('#lp').value=''}catch(e){$('#le').textContent='Email ёки парол нотўғри'}return}
-  const h=await sha(n+':'+$('#lp').value.trim());
-  const w=W.find(x=>x.name.toLowerCase()===n&&x.h===h);
-  if(!w){$('#le').textContent='Исм ёки ПИН нотўғри';return}
-  me=w.name;$('#le').textContent='';$('#lp').value='';
-  try{localStorage.setItem('wk',JSON.stringify({n:w.name,h:w.h}))}catch(e){}
-  gate();
+  const n=$('#ln').value.trim(),pw=$('#lp').value;
+  if(!n||!pw){$('#le').textContent='Исм ва паролни ёзинг';return}
+  $('#le').textContent='Текширилмоқда…';
+  try{
+    let em=n;
+    if(!n.includes('@')){const d=await db.doc('logins/'+await lid(n)).get();if(!d.exists)throw 0;em=d.data().email}
+    await firebase.auth().signInWithEmailAndPassword(em,pw);
+    $('#le').textContent='';$('#lp').value='';
+  }catch(e){$('#le').textContent='Исм ёки парол нотўғри'}
 };
-$('#lt').onclick=()=>{if(adm){firebase.auth().signOut();return}me=null;try{localStorage.removeItem('wk')}catch(e){}gate()};
+const logout=async()=>{try{if(ses&&!adm)await ses.delete()}catch(e){}await firebase.auth().signOut();location.reload()};
+$('#lt').onclick=logout;
 function workForm(){if(!adm)return;
-  modal('Ишчилар: '+(W.map(w=>w.name).join(', ')||'ҳали йўқ'),[{k:'n',l:'Ишчи исми'},{k:'p',l:'ПИН-код (камида 4 рақам). Ўчириш учун бўш қолдиринг',t:'tel'}],async v=>{
-    const n=v.n.trim();if(!n)return 'Исмни ёзинг';
-    const ex=W.find(w=>w.name.toLowerCase()===n.toLowerCase());
-    if(!v.p){if(!ex)return 'Янги ишчи учун ПИН ёзинг';await db.doc('workers/'+ex.id).delete();return}
-    if(v.p.length<4)return 'ПИН камида 4 та рақам бўлсин';
-    const d={name:n,h:await sha(n.toLowerCase()+':'+v.p)};
-    if(ex)await db.doc('workers/'+ex.id).set(d);else await db.collection('workers').add(d);
+  modal('Ишчилар: '+(W.map(w=>w.name+(w.h?' (қайта очинг)':'')).join(', ')||'ҳали йўқ'),[{k:'n',l:'Ишчи исми (логин)'},{k:'p',l:'Парол (камида 6 белги). Ўчириш учун бўш қолдиринг'}],async v=>{
+    const n=v.n.trim(),pw=v.p;if(!n)return 'Исмни ёзинг';
+    if(n.includes('@'))return 'Исмда @ бўлмасин';
+    const old=W.filter(w=>w.name.toLowerCase()===n.toLowerCase());
+    const log=db.doc('logins/'+await lid(n)),b=db.batch();
+    old.forEach(w=>b.delete(db.doc('workers/'+w.id)));
+    if(!pw){if(!old.length)return 'Янги ишчи учун парол ёзинг';b.delete(log);await b.commit();return}
+    if(pw.length<6)return 'Парол камида 6 белги бўлсин';
+    // alohida ulanishda akkaunt ochiladi, ega tizimdan chiqib ketmaydi
+    const mk=firebase.apps.find(a=>a.name==='maker')||firebase.initializeApp(window.FIREBASE_CONFIG,'maker');
+    await mk.auth().setPersistence(firebase.auth.Auth.Persistence.NONE);
+    const email='w'+crypto.randomUUID().replace(/-/g,'')+'@ishchi.local';
+    const c=await mk.auth().createUserWithEmailAndPassword(email,pw);
+    await mk.auth().signOut();
+    b.set(db.doc('workers/'+c.user.uid),{name:n});
+    b.set(log,{email});
+    await b.commit();
   });
 }
 $('#wb').onclick=workForm;
+// ishchi telefoni: har bir kirish (auth_time) egasi tasdiqlamaguncha ma’lumot ochilmaydi
+let ses=null;
+async function approve(u,name){
+  const t=(await u.getIdTokenResult()).claims.auth_time;
+  ses=db.doc('sessions/'+u.uid+'_'+t);
+  const d=await ses.get();
+  if(!d.exists)await ses.set({uid:u.uid,name,dev:/Android|iPhone|iPad/.test(navigator.userAgent)?'Телефон':'Компьютер',ts:Date.now(),ok:false});
+  await new Promise(done=>{let ok=false;
+    ses.onSnapshot(x=>{
+      if(x.exists&&x.data().ok){if(!ok){ok=true;$('#le').textContent='';done()}return}
+      if(x.metadata.fromCache)return;
+      if(!x.exists||ok){logout();return}
+      $('#le').textContent='Эга тасдиқлашини кутинг…';$('#lo').textContent='Бекор қилиш';$('#lo').onclick=logout;
+    },()=>logout());
+  });
+}
+function showReq(q){
+  $('#req').innerHTML=q.docs.map(d=>{const x=d.data();return `<div class="c hit"><b>🔔 ${esc(x.name)} кирмоқчи</b><div class="m">${esc(x.dev)} · ${new Date(x.ts).toLocaleString('ru-RU')}</div><div class="b"><button class="pri" data-ok="${esc(d.id)}">Рухсат бериш</button><button data-no="${esc(d.id)}">Рад этиш</button></div></div>`}).join('');
+}
+$('#req').onclick=e=>{
+  const ok=e.target.dataset.ok,no=e.target.dataset.no,er=x=>msg('Хато: '+x.message);
+  if(ok)db.doc('sessions/'+ok).update({ok:true}).catch(er);
+  if(no)db.doc('sessions/'+no).delete().catch(er);
+};
 function applyRole(){
   $('#add').hidden=!adm;$('#xr').hidden=!adm;$('#wb').hidden=!adm;gate();$('#hb').hidden=!adm;$('#rbtn').hidden=!adm;
     if(!adm&&!hid)setHid(true);
@@ -835,16 +871,28 @@ applyRole();
   if(!FB||!FB.apiKey||FB.apiKey.startsWith('ЎЗ')){msg('Firebase созламаси киритилмаган. Файл бошидаги FIREBASE_CONFIG ни тўлдиринг.');$('#main').innerHTML='';return}
   try{firebase.initializeApp(FB);db=firebase.firestore()}catch(e){msg('Firebase хато: '+e.message);return}
   dl={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}};
-  await new Promise(res=>{firebase.auth().onAuthStateChanged(u=>{
-    if(!u){firebase.auth().signInAnonymously().catch(e=>msg('Уланиб бўлмади: '+e.message));return}
-    adm=!u.isAnonymous;applyRole();res();
+  await new Promise(res=>{firebase.auth().onAuthStateChanged(async u=>{
+    if(!u){msg('');$('#main').innerHTML='';gate();return}
+    if(u.isAnonymous){firebase.auth().signOut();return}
+    try{
+      const w=await db.doc('workers/'+u.uid).get();
+      if(w.exists){await approve(u,w.data().name);me=w.data().name}
+      else{await db.doc('admin/check').get();adm=true}
+    }catch(e){
+      if(e.code==='permission-denied'){$('#le').textContent='Бу логинга рухсат йўқ';firebase.auth().signOut()}
+      else $('#le').textContent='Уланиб бўлмади. Интернетни текшириб, саҳифани янгиланг.';
+      return;
+    }
+    applyRole();res();
   })});
   const tm=setTimeout(()=>msg('Маълумотга уланиб бўлмаяпти. Интернетни текширинг.'),10000);
   const sub=(c,fn)=>db.collection(c).onSnapshot(s=>{
     clearTimeout(tm);msg('');loaded=true;
     fn(s.docs.map(d=>({id:d.id,...d.data()})));clearTimeout(rt);rt=setTimeout(render,120);
   },er=>msg('Хато: '+(er.message||er)));
-  sub('products',a=>P=a);sub('workers',a=>{W=a;wl=true;gate()});sub('sales',a=>S=a);sub('pays',a=>Y=a);sub('dues',a=>D=a);
+  sub('products',a=>P=a);if(adm){sub('workers',a=>{W=a});
+    db.collection('sessions').where('ok','==',false).onSnapshot(showReq,er=>msg('Хато: '+(er.message||er)));}
+  else db.doc('workers/'+firebase.auth().currentUser.uid).onSnapshot(d=>{if(!d.exists&&!d.metadata.fromCache)logout()},()=>logout());sub('sales',a=>S=a);sub('pays',a=>Y=a);sub('dues',a=>D=a);
   db.doc('settings/rate').onSnapshot(d=>{rate=(d.exists&&d.data().usd)||0;renderRate();clearTimeout(rt);rt=setTimeout(render,120)},er=>msg('Хато: '+(er.message||er)));
 })();
 </script>
