@@ -27,6 +27,7 @@ button{padding:10px 12px;border:1px solid var(--bd);background:var(--cd);color:v
 button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
 button:disabled{opacity:.5}
 .c{background:var(--cd);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-top:10px}
+.c.hit{border:3px solid #1554f0;background:rgba(21,84,240,.2)}
 .r{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .q{font-weight:700;white-space:nowrap}.q.z{color:var(--rd)}
 .m{color:var(--mu);font-size:13px;margin-top:2px}
@@ -95,6 +96,7 @@ body{background:#fff!important}
 <div id="lg" style="display:none;position:fixed;inset:0;z-index:50;background:Canvas;color:CanvasText;align-items:center;justify-content:center;padding:16px"><div class="mod" style="width:100%;max-width:340px"><h3>Кириш</h3><input id="ln" placeholder="Исмингиз (эга: email)" autocomplete="off"><input id="lp" type="password" placeholder="ПИН-код (эга: парол)" style="margin-top:8px"><p id="le" class="err"></p><button id="lo" class="pri" style="width:100%">Кириш</button></div></div>
 <div id="ov" hidden><div class="mod"><h3 id="mt"></h3><div id="mf"></div><p id="me" class="err"></p><div class="row"><button id="mc">Бекор</button><button id="mo" class="pri">Сақлаш</button></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-app-compat.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-auth-compat.min.js"></script>
@@ -120,8 +122,9 @@ function qtxt(p){
   if(p.pack>0){const L=Math.round((p.qty||0)*p.pack*100)/100,w=Math.floor(L/p.pack+1e-9),r=Math.round((L-w*p.pack)*100)/100;t=w+' дона'+(r>0?' + '+r+' л':'')}
   return `<span class="q ${z}">${t}</span>`;
 }
+let hit=[];
 function card(p,n){
-  return `<div class="c"><div class="r"><span style="display:flex;align-items:baseline;min-width:0"><span class="no">${n}</span><b>${esc(p.name)}</b></span>${qtxt(p)}</div>
+  return `<div class="c${hit.includes(p.id)?' hit':''}"><div class="r"><span style="display:flex;align-items:baseline;min-width:0"><span class="no">${n}</span><b>${esc(p.name)}</b></span>${qtxt(p)}</div>
   <div class="m">${p.code?esc(p.code)+(cc[String(p.code).trim().toLowerCase()]>1?' <span class="neg">⚠ код такрор</span>':'')+' · ':''}${hid?'':'кирим '+buyTxt(p)+' · '}сотув ${fm(p.sell)}${p.pack>0&&p.lp?' · 1 л '+fm(p.lp):''} сўм</div>
   <div class="b"><button class="pri" data-a="sell" data-id="${esc(p.id)}">Сотиш</button><button class="pri" data-a="cart" data-id="${esc(p.id)}">+ Саватга</button>${p.pack>0?`<button class="pri" data-a="cartl" data-id="${esc(p.id)}">+ Литр саватга</button>`:''}${p.pack>0?`<button class="pri" data-a="bulk" data-id="${esc(p.id)}">Литрлаб</button>`:''}${adm?`<button data-a="in" data-id="${esc(p.id)}">+ Кирим</button><button data-a="ed" data-id="${esc(p.id)}">Таҳрир</button><button data-a="lbl" data-id="${esc(p.id)}">🏷 Этикетка</button><button data-a="del" data-id="${esc(p.id)}">${armed===p.id?'Аниқми?':'Ўчириш'}</button>`:''}</div></div>`;
 }
@@ -452,7 +455,18 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{if(e.target.id==='dpick'&&e.target.value){const z=e.target.value.split('-').map(Number);xd=new Date(z[0],z[1]-1,z[2]).getTime();per='x';rr()}});
 $('#add').onclick=()=>{if(adm)prodForm(null)};
-$('#sr').oninput=e=>{q=e.target.value;rp()};
+$('#sr').oninput=e=>{hit=[];q=e.target.value;rp()};
+// kamera bilan topilgan tovar: ro‘yxatda ko‘k bilan belgilanadi, sotish oynasi ochilmaydi
+function show(c){
+  const k=c.trim().toLowerCase(),f=P.filter(p=>String(p.code||'').trim().toLowerCase()===k);
+  hit=f.map(p=>p.id);$('#sr').value='';q='';
+  if(tab!=='p')setTab('p');rp();
+  if(!f.length){flash('Бундай товар топилмади: '+c);return}
+  const el=document.querySelector('#main .c.hit');
+  if(el)el.scrollIntoView({block:'center',behavior:'smooth'});
+  flash('✅ '+f[0].name);
+  if(navigator.vibrate)navigator.vibrate(60);
+}
 $('#sr').onkeydown=e=>{if(e.key==='Enter')go()};
 $('#scan').onclick=startCam;
 let qk=false,lastC='',lastT=0;try{qk=localStorage.getItem('qk')==='1'}catch(e){}
@@ -473,11 +487,37 @@ let stream=null,scanT=null;
 function stopCam(){clearInterval(scanT);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('#cam').hidden=true}
 async function startCam(){
   try{
-    if(!('BarcodeDetector' in window))throw 0;
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
-    const v=$('#vid');v.srcObject=stream;await v.play();$('#cam').hidden=false;
-    const bd=new BarcodeDetector();
-    scanT=setInterval(async()=>{try{const r=await bd.detect(v);if(r.length){const c=r[0].rawValue;if(qk){if(c===lastC&&Date.now()-lastT<2500)return;lastC=c;lastT=Date.now();$('#sr').value=c;q=c;go();if(navigator.vibrate)navigator.vibrate(60)}else{stopCam();$('#sr').value=c;q=c;go()}}}catch(e){}},350);
+    let bd=null;try{if('BarcodeDetector' in window)bd=new BarcodeDetector()}catch(e){}
+    if(!bd&&!window.ZXing)throw 0;
+    stopCam();
+    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
+    stream=st;
+    const v=$('#vid');v.srcObject=st;await v.play();$('#cam').hidden=false;
+    let zx=null;
+    if(window.ZXing){const Z=ZXing,F=Z.BarcodeFormat;zx=new Z.MultiFormatReader();
+      zx.setHints(new Map([[Z.DecodeHintType.POSSIBLE_FORMATS,[F.CODE_128,F.EAN_13,F.EAN_8,F.CODE_39,F.UPC_A,F.QR_CODE]],[Z.DecodeHintType.TRY_HARDER,true]]))}
+    const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+    let turn=false,busy=false;
+    // zaxira o‘quvchi: kadrni navbat bilan to‘g‘ri va 90° burib tekshiradi
+    const zread=()=>{
+      const w=v.videoWidth,h=v.videoHeight;if(!zx||!w)return '';
+      turn=!turn;cv.width=turn?h:w;cv.height=turn?w:h;
+      if(turn){cx.translate(h,0);cx.rotate(Math.PI/2)}
+      cx.drawImage(v,0,0);
+      try{return zx.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)))).getText()}catch(e){return ''}
+    };
+    scanT=setInterval(async()=>{
+      if(busy)return;busy=true;
+      try{
+        let c='';
+        if(bd){try{const r=await bd.detect(v);if(r.length)c=r[0].rawValue}catch(e){}}
+        if(!c)c=zread();
+        if(c&&stream===st){
+          if(qk){if(!(c===lastC&&Date.now()-lastT<2500)){lastC=c;lastT=Date.now();$('#sr').value=c;q=c;go();if(navigator.vibrate)navigator.vibrate(60)}}
+          else{stopCam();show(c)}
+        }
+      }finally{busy=false}
+    },300);
   }catch(e){stopCam();flash('Камера очилмади. Кодни қўлда ёзинг ёки сканерни ишлатинг.')}
 }
 $('#mc').onclick=()=>{$('#ov').hidden=true;back()};
