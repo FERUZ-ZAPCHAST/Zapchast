@@ -75,7 +75,7 @@ body{background:#fff!important}
 <div id="sticky" style="position:sticky;top:env(safe-area-inset-top,0px);z-index:7;background:var(--bg);margin:0 -12px;padding:4px 12px 8px">
 <h1>🔧 Запчаст ҳисоби</h1>
 <div id="bn" class="bn" hidden></div>
-<div class="c" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px;padding:5px 10px"><span id="rv">💵 …</span><span><button id="qm">⚡</button> <button id="hb" hidden>🔒 Кирим яширин</button> <button id="rbtn" hidden>Курс</button> <button id="wb" hidden>👥 Ишчилар</button> <button id="lgb" hidden>📋 Админ ишлари</button> <button id="lt" hidden>🚪 Чиқиш</button></span></div>
+<div class="c" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px;padding:5px 10px"><span id="rv">💵 …</span><span><button id="qm">⚡</button> <button id="hb" hidden>🔒 Кирим яширин</button> <button id="rbtn" hidden>Курс</button> <button id="wb" hidden>👥 Ишчилар</button> <button id="trb" hidden>🚚 Фуралар</button> <button id="lgb" hidden>📋 Админ ишлари</button> <button id="lt" hidden>🚪 Чиқиш</button></span></div>
 <div class="tabs">
 <button class="tb on" data-t="p">Товарлар</button>
 <button class="tb" data-t="d">Қарзлар</button>
@@ -91,6 +91,7 @@ body{background:#fff!important}
 <div id="main"><p class="mu">Юкланмоқда…</p></div>
 </div>
 <div id="pl"></div>
+<div id="tw" hidden style="position:fixed;inset:0;z-index:8;background:var(--bg);overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 40px"><div style="max-width:720px;margin:0 auto"><div class="r" style="margin-bottom:8px"><h1>🚚 Фуралар</h1><button id="twx">✕ Дўконга қайтиш</button></div><div id="twb"></div></div></div>
 <div id="lw" hidden style="position:fixed;inset:0;z-index:8;background:var(--bg);overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 40px"><div style="max-width:720px;margin:0 auto"><div class="r"><h1>📋 Админ ишлари</h1><button id="lwx">✕ Ёпиш</button></div><div class="tabs"><button class="tb on" data-f="all">Ҳаммаси</button><button class="tb" data-f="p">Товар</button><button class="tb" data-f="bad">⚠️ Шубҳали</button></div><div id="lwl"></div></div></div>
 <datalist id="dlc"></datalist>
 <div id="cb" hidden style="position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--cd);border-top:1px solid var(--bd);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))"><div class="row" style="max-width:720px;margin:0 auto;align-items:center"><div id="ct" style="flex:1;font-weight:600;font-size:14px"></div><button class="pri" id="co">Кўриш</button><button id="cc">✕</button></div></div>
@@ -937,7 +938,7 @@ $('#req').onclick=e=>{
   if(no)db.doc('sessions/'+no).delete().catch(er);
 };
 function applyRole(){
-  $('#add').hidden=!adm;$('#xr').hidden=!adm;$('#wb').hidden=!boss();$('#lgb').hidden=!boss();gate();$('#hb').hidden=!adm;$('#rbtn').hidden=!adm;
+  $('#add').hidden=!adm;$('#xr').hidden=!adm;$('#wb').hidden=!boss();$('#lgb').hidden=!boss();$('#trb').hidden=!boss();gate();$('#hb').hidden=!adm;$('#rbtn').hidden=!adm;
     if(!adm&&!hid)setHid(true);
   if(loaded)render();
 }
@@ -972,6 +973,79 @@ applyRole();
   else db.doc('workers/'+firebase.auth().currentUser.uid).onSnapshot(d=>{if(!d.exists&&!d.metadata.fromCache)logout()},()=>logout());sub('sales',a=>S=a);sub('pays',a=>Y=a);sub('dues',a=>D=a);
   db.doc('settings/rate').onSnapshot(d=>{rate=(d.exists&&d.data().usd)||0;renderRate();clearTimeout(rt);rt=setTimeout(render,120)},er=>msg('Хато: '+(er.message||er)));
 })();
+</script>
+<script>
+/* ===== Фуралар бўлими (фақат эга) ===== */
+const TT={inc:'💰 Рейс пули (кирим)',gas:'⛽ Газ / ёқилғи',pay:'👨‍✈️ Шофёр ойлиги',adv:'💵 Шофёрга аванс',road:'🛣 Йўл харажати',part:'🔩 Запчаст',usta:'🔧 Уста ҳақи',oil:'🛢 Мой алмаштириш',tyre:'🛞 Балон',doc:'📄 Суғурта / техкўрик / солиқ',fine:'🚨 Жарима',oth:'📦 Бошқа'};
+let TR=[],OP=[],trOn=false,trF='',trY=false,trM=new Date().toLocaleDateString('sv').slice(0,7);
+const tday=()=>new Date().toLocaleDateString('sv');
+const trucks=()=>['t1','t2','t3',...TR.map(t=>t.id).filter(i=>!['t1','t2','t3'].includes(i))].map((id,i)=>({id,name:'Фура '+(i+1),...TR.find(t=>t.id===id)}));
+const tName=id=>{const t=trucks().find(x=>x.id===id);return t?t.name:'—'};
+const sum=(L,f)=>L.filter(f).reduce((a,o)=>a+o.amt,0);
+function trOpen(){
+  $('#tw').hidden=false;drawTr();
+  if(trOn)return;trOn=true;
+  const er=e=>{$('#twb').innerHTML='<p class="mu">Хато: янги Firebase қоидаларини қўйинг. '+esc(e.message)+'</p>'};
+  db.collection('trucks').onSnapshot(s=>{TR=s.docs.map(d=>({id:d.id,...d.data()}));drawTr()},er);
+  db.collection('truckops').onSnapshot(s=>{OP=s.docs.map(d=>({id:d.id,...d.data()}));drawTr()},er);
+}
+const card3=L=>{const i=sum(L,o=>o.type==='inc'),x=sum(L,o=>o.type!=='inc');return `<div class="g"><div class="c"><span>Кирим</span><b class="pos">${fm(i)}</b></div><div class="c"><span>Харажат</span><b class="neg">${fm(x)}</b></div></div><div class="c r"><b>Соф фойда</b><b class="${i-x<0?'neg':'pos'}">${fm(i-x)} сўм</b></div>`};
+function drawTr(){
+  if($('#tw').hidden)return;
+  const per=trY?trM.slice(0,4):trM;
+  const L=OP.filter(o=>o.d.startsWith(per)&&(!trF||o.tid===trF)).sort((a,b)=>b.d.localeCompare(a.d)||b.ts-a.ts);
+  let h=`<div class="row"><input type="month" id="tm" value="${trM}"><button data-t="y" class="${trY?'pri':''}">${trY?'Йиллик ✓':'Йиллик'}</button></div>
+  <div class="tabs" style="margin-top:8px;flex-wrap:wrap"><button class="tb${trF?'':' on'}" data-t="f" data-id="">Ҳаммаси</button>${trucks().map(t=>`<button class="tb${trF===t.id?' on':''}" data-t="f" data-id="${t.id}">${esc(t.name)}</button>`).join('')}</div>${card3(L)}`;
+  // ҳужжат муддати 30 кундан кам қолса огоҳлантириш
+  trucks().forEach(t=>[['ins','Суғурта'],['chk','Техкўрик']].forEach(([k,n])=>{if(!t[k])return;const n2=Math.ceil((new Date(t[k])-new Date(tday()))/864e5);if(n2<=30)h+=`<div class="bn" style="margin:10px 0 0">⚠️ ${esc(t.name)}: ${n} ${n2<0?'муддати ўтган':n2+' кун қолди'}</div>`}));
+  h+=trucks().filter(t=>!trF||t.id===trF).map(t=>{const A=L.filter(o=>o.tid===t.id),i=sum(A,o=>o.type==='inc'),x=sum(A,o=>o.type!=='inc'),gas=A.filter(o=>o.type==='gas'),lit=gas.reduce((a,o)=>a+(o.lit||0),0),km=A.reduce((a,o)=>a+(o.km||0),0),debt=sum(OP,o=>o.tid===t.id&&o.unpaid);
+    return `<div class="c"><div class="r"><b>🚚 ${esc(t.name)}</b><b class="${i-x<0?'neg':'pos'}">${fm(i-x)}</b></div><div class="m">${esc(t.driver||'Шофёр киритилмаган')}${km?' · '+fm(km)+' км':''}${lit?' · газ '+fm(lit):''}</div>${Object.keys(TT).map(k=>{const v=sum(A,o=>o.type===k);return v?`<div class="r m"><span>${TT[k]}</span><span>${fm(v)}</span></div>`:''}).join('')}${debt?`<div class="r neg"><span>Олинмаган рейс пули</span><b>${fm(debt)}</b></div>`:''}<div class="b"><button class="pri" data-t="add" data-id="${t.id}">+ Ёзув</button><button data-t="ed" data-id="${t.id}">✏️ Маълумот</button></div></div>`}).join('');
+  if(trY)h+='<div class="c"><b>Ойлар бўйича соф фойда</b>'+Array.from({length:12},(_,j)=>{const m=per+'-'+String(j+1).padStart(2,'0'),A=L.filter(o=>o.d.startsWith(m));if(!A.length)return '';const v=sum(A,o=>o.type==='inc')-sum(A,o=>o.type!=='inc');return `<div class="r"><span>${m}</span><span class="${v<0?'neg':'pos'}">${fm(v)}</span></div>`}).join('')+'</div>';
+  h+='<div class="row" style="margin-top:10px"><button data-t="xl" style="flex:1">📤 Excel’га олиш</button><button data-t="new" style="flex:1">+ Янги фура</button></div>';
+  h+=L.map(o=>`<div class="c"><div class="r"><span>${TT[o.type]}</span><b class="${o.type==='inc'?'pos':'neg'}">${fm(o.amt)}</b></div><div class="m">${o.d} · ${esc(tName(o.tid))}${o.note?' · '+esc(o.note):''}${o.lit?' · '+fd(o.lit)+' л/м³':''}${o.km?' · '+fm(o.km)+' км':''}${o.unpaid?' · ПУЛИ ОЛИНМАГАН':''}</div><div class="b">${o.unpaid?`<button data-t="paid" data-id="${o.id}">✅ Пули олинди</button>`:''}<button data-t="del" data-id="${o.id}">Ўчириш</button></div></div>`).join('')||'<p class="mu">Бу даврда ёзув йўқ</p>';
+  $('#twb').innerHTML=h;
+}
+function opForm(tid){
+  modal(tName(tid)+': янги ёзув',[
+    {k:'type',l:'Нима?',t:'select',o:Object.entries(TT)},
+    {k:'amt',l:'Сумма (сўм)',t:'number'},
+    {k:'d',l:'Сана',t:'date',v:tday()},
+    {k:'note',l:'Изоҳ (қаерга рейс, қайси запчаст, қайси уста)'},
+    {k:'lit',l:'Газ бўлса: неча литр / м³',t:'number'},
+    {k:'km',l:'Рейс бўлса: неча км',t:'number'},
+    {k:'u',l:'Рейс пули олиндими?',t:'select',o:[['','Ҳа, олинди'],['1','Йўқ, кейин беради']]}],
+  async v=>{
+    const amt=num(v.amt);if(amt<=0)return 'Суммани ёзинг';if(!v.d)return 'Санани танланг';
+    await db.collection('truckops').add({tid,type:v.type,amt,d:v.d,note:v.note,lit:num(v.lit),km:num(v.km),unpaid:v.type==='inc'&&v.u==='1',ts:Date.now()});
+    trM=v.d.slice(0,7);
+  });
+}
+function trForm(id){
+  const t=trucks().find(x=>x.id===id)||{};
+  modal('Фура маълумоти',[{k:'name',l:'Номи / давлат рақами',v:t.name},{k:'driver',l:'Шофёр исми ва телефони',v:t.driver},{k:'ins',l:'Суғурта тугаш санаси',t:'date',v:t.ins},{k:'chk',l:'Техкўрик тугаш санаси',t:'date',v:t.chk}],
+  async v=>{if(!v.name)return 'Номини ёзинг';await (id?db.doc('trucks/'+id):db.collection('trucks').doc()).set(v)});
+}
+async function trXl(){
+  const wb=XLSX.utils.book_new(),per=trY?trM.slice(0,4):trM;
+  const ws=XLSX.utils.aoa_to_sheet([['Сана','Фура','Тури','Сумма','Изоҳ','Литр','Км','Олинмаган'],...OP.filter(o=>o.d.startsWith(per)&&(!trF||o.tid===trF)).sort((a,b)=>a.d.localeCompare(b.d)).map(o=>[o.d,tName(o.tid),TT[o.type],o.amt,o.note||'',o.lit||'',o.km||'',o.unpaid?'ҳа':''])]);
+  ws['!cols']=[12,18,28,14,30,8,8,10].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,'Фуралар');
+  await dl.save({filename:'furalar_'+per+'.xlsx',data:new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})])});
+}
+$('#trb').onclick=trOpen;
+$('#twx').onclick=()=>{$('#tw').hidden=true};
+$('#twb').onchange=e=>{if(e.target.id==='tm'&&e.target.value){trM=e.target.value;drawTr()}};
+$('#twb').onclick=e=>{
+  const b=e.target.closest('button[data-t]');if(!b||!boss())return;
+  const a=b.dataset.t,id=b.dataset.id,er=x=>alert('Хато: '+x.message);
+  if(a==='y'){trY=!trY;drawTr()}
+  else if(a==='f'){trF=id;drawTr()}
+  else if(a==='add')opForm(id);
+  else if(a==='ed')trForm(id);
+  else if(a==='new')trForm();
+  else if(a==='xl')trXl().catch(er);
+  else if(a==='paid')db.doc('truckops/'+id).update({unpaid:false}).catch(er);
+  else if(a==='del'&&confirm('Ёзув ўчирилсинми?'))db.doc('truckops/'+id).delete().catch(er);
+};
 </script>
 </body>
 </html>
