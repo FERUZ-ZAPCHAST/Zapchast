@@ -392,6 +392,7 @@ function sellForm(p,bulk){
     const dc=Math.max(0,num(v.disc));if(dc>n*pr+1e-6)return 'Чегирма сотув суммасидан катта бўлмасин';
     const total=Math.round((n*pr-dc)*100)/100,paid=v.paid===''?total:Math.min(num(v.paid),total);
     if(paid<total&&!v.cust)return 'Насия учун мижоз исмини ёзинг';
+    if(paid<total){v.ph=v.ph||phOf(v.cust)||'';if(String(v.ph).replace(/\D/g,'').length<9)return 'Насия учун мижоз телефонини тўлиқ ёзинг (камида 9 та рақам)';}
     await wr.add('sales',{ts:Date.now(),pid:c.id,name:pk?c.name+' (литр)':c.name,qty:n,price:pr-dc/n,disc:dc,cost:pk?bu(c)/pk:bu(c),total,paid,cust:v.cust,ph:v.ph,by:me||'Эга',lit:!!pk});
     if(paid<total){const dv=dueFrom(v);if(dv)await wr.add('dues',{cust:v.cust,due:dv,ts:Date.now()})}
     await wr.set('products/'+c.id,{...strip(c),qty:Math.round(((c.qty||0)-u)*1e9)/1e9});
@@ -556,6 +557,7 @@ async function exportX(){if(!adm)return;
   add('Қарзлар',[['Мижоз','Телефон','Қарз (сўм)'],...debts().map(e=>[e[0],phOf(e[0]),Math.round(e[1])])],[24,16,14]);
   try{
     const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+    if(mgr)await db.collection('log').add({uid:firebase.auth().currentUser.uid,name:me,ts:firebase.firestore.FieldValue.serverTimestamp(),col:'export',did:'',old:null,new:{n:P.length}});
     await dl.save({filename:'zapchast_'+stamp()+'.xlsx',data:new Blob([out])});
     flash('Excel файл тайёр ✅');
   }catch(e){
@@ -739,6 +741,7 @@ function cartForm(){
     const total=Math.round((gross-dc)*100)/100;
     const paidAll=v.paid===''?total:Math.min(num(v.paid),total);
     if(paidAll<total&&!v.cust)return 'Насия учун мижоз исмини ёзинг';
+    if(paidAll<total){v.ph=v.ph||phOf(v.cust)||'';if(String(v.ph).replace(/\D/g,'').length<9)return 'Насия учун мижоз телефонини тўлиқ ёзинг (камида 9 та рақам)';}
     const dueV=dueFrom(v);
     let left=paidAll;const rem={};
     for(const x of items){
@@ -803,7 +806,8 @@ function lines(){
     }else if(x.col==='pays'){
       const q=(d.cust||'')+' · '+fm(d.amt)+' сўм';
       if(!n){t='🗑 Тўловни ўчирди: '+q;bad=true}else t='💵 Қарз тўлови: '+q;
-    }else if(x.col==='dues')t='📅 Тўлов санаси: '+(d.cust||'');
+    }else if(x.col==='export'){t='📤 Товарлар рўйхатини Excel’га юклаб олди ('+fd(n&&n.n)+' та товар)';bad=true}
+    else if(x.col==='dues')t='📅 Тўлов санаси: '+(d.cust||'');
     else if(x.col==='settings')t='💱 Курс: '+fm(o&&o.usd)+' → '+fm(n&&n.usd);
     return{x,t,bad};
   });
