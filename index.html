@@ -75,7 +75,7 @@ body{background:#fff!important}
 <div id="sticky" style="position:sticky;top:env(safe-area-inset-top,0px);z-index:7;background:var(--bg);margin:0 -12px;padding:4px 12px 8px">
 <h1>🔧 Запчаст ҳисоби</h1>
 <div id="bn" class="bn" hidden></div>
-<div class="c" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px;padding:5px 10px"><span id="rv">💵 …</span><span><button id="qm">⚡</button> <button id="hb" hidden>🔒 Кирим яширин</button> <button id="rbtn" hidden>Курс</button> <button id="wb" hidden>👥 Ишчилар</button> <button id="lt" hidden>🚪 Чиқиш</button></span></div>
+<div class="c" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px;padding:5px 10px"><span id="rv">💵 …</span><span><button id="qm">⚡</button> <button id="hb" hidden>🔒 Кирим яширин</button> <button id="rbtn" hidden>Курс</button> <button id="wb" hidden>👥 Ишчилар</button> <button id="lgb" hidden>📋 Админ ишлари</button> <button id="lt" hidden>🚪 Чиқиш</button></span></div>
 <div class="tabs">
 <button class="tb on" data-t="p">Товарлар</button>
 <button class="tb" data-t="d">Қарзлар</button>
@@ -91,6 +91,7 @@ body{background:#fff!important}
 <div id="main"><p class="mu">Юкланмоқда…</p></div>
 </div>
 <div id="pl"></div>
+<div id="lw" hidden style="position:fixed;inset:0;z-index:8;background:var(--bg);overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 40px"><div style="max-width:720px;margin:0 auto"><div class="r"><h1>📋 Админ ишлари</h1><button id="lwx">✕ Ёпиш</button></div><div class="tabs"><button class="tb on" data-f="all">Ҳаммаси</button><button class="tb" data-f="p">Товар</button><button class="tb" data-f="bad">⚠️ Шубҳали</button></div><div id="lwl"></div></div></div>
 <datalist id="dlc"></datalist>
 <div id="cb" hidden style="position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--cd);border-top:1px solid var(--bd);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))"><div class="row" style="max-width:720px;margin:0 auto;align-items:center"><div id="ct" style="flex:1;font-weight:600;font-size:14px"></div><button class="pri" id="co">Кўриш</button><button id="cc">✕</button></div></div>
 <div id="cam" hidden><video id="vid" playsinline muted></video><p>Штрих-кодни камерага кўрсатинг · 3-версия</p><button id="cx">Ёпиш</button></div>
@@ -186,9 +187,9 @@ function retForm(id){
     if(n<=0)return 'Сонини ёзинг';
     if(n>r.left+1e-9)return 'Қайтариш мумкин: '+fm(r.left)+' тадан кўп эмас';
     const c=calc(n);
-    await db.collection('sales').add({ts:Date.now(),ret:x.id,pid:x.pid,name:x.name,qty:-n,price:x.price,cost:x.cost,total:-c.t,paid:-c.cash,cust:x.cust||'',ph:x.ph||'',by:x.by||'Эга',rby:me||'Эга',lit:isLit(x)});
+    await wr.add('sales',{ts:Date.now(),ret:x.id,pid:x.pid,name:x.name,qty:-n,price:x.price,cost:x.cost,total:-c.t,paid:-c.cash,cust:x.cust||'',ph:x.ph||'',by:x.by||'Эга',rby:me||'Эга',lit:isLit(x)});
     const p=P.find(z=>z.id===x.pid);
-    if(p){const u=isLit(x)&&p.pack>0?n/p.pack:n;await db.doc('products/'+p.id).update({qty:firebase.firestore.FieldValue.increment(u)})}
+    if(p){const u=isLit(x)&&p.pack>0?n/p.pack:n;await wr.inc(p.id,u)}
     flash('Қайтарилди ✅ Кассадан '+fm(c.cash)+' сўм қайтарилади'+(c.dr>0.5?', қарздан '+fm(c.dr)+' сўм ечилди':''));
   });
 }
@@ -217,6 +218,12 @@ async function wipe(Ss,Ys,restore){
   if(restore)Ss.forEach(s=>{const p=P.find(z=>z.id===s.pid);if(!p)return;const u=isLit(s)&&p.pack>0?s.qty/p.pack:s.qty;inc[p.id]=(inc[p.id]||0)+u});
   const ops=[...Ss.map(s=>b=>b.delete(db.doc('sales/'+s.id))),...Ys.map(y=>b=>b.delete(db.doc('pays/'+y.id)))];
   Object.entries(inc).forEach(([id,u])=>ops.push(b=>b.update(db.doc('products/'+id),{qty:firebase.firestore.FieldValue.increment(Math.round(u*1e9)/1e9)})));
+  if(mgr){
+    for(const s of Ss)await wr.del('sales/'+s.id);
+    for(const y of Ys)await wr.del('pays/'+y.id);
+    for(const[id,u]of Object.entries(inc))await wr.inc(id,Math.round(u*1e9)/1e9);
+    return;
+  }
   for(let i=0;i<ops.length;i+=400){const b=db.batch();ops.slice(i,i+400).forEach(f=>f(b));await b.commit()}
 }
 const RSEL=d=>({k:'rs',l:'Товар қолдиғи омборга қайтарилсинми?',t:'select',v:d,o:[['1','Ҳа, сотилган товар омборга қайтсин'],['0','Йўқ, қолдиқ ўзгармасин']]});
@@ -338,7 +345,7 @@ function prodForm(p){
       if(b>0){buy=b;cur='usd'}else{buy=a;cur='uzs'}
     }
     const d={code,name:v.name,qty:num(v.qty),buy,cur,sell:num(v.sell),pack:num(v.pack),lp:num(v.lp)};
-    if(p)await db.doc('products/'+p.id).set(d);else await db.collection('products').add(d);
+    if(p)await wr.set('products/'+p.id,d);else await wr.add('products',d);
   });
 }
 function inForm(p){
@@ -366,7 +373,7 @@ function inForm(p){
       buy=old>0&&ob>0?(old*ob+n*nb)/(old+n):nb;
     }
     buy=cur==='usd'?Math.round(buy*100)/100:Math.round(buy);
-    await db.doc('products/'+c.id).set({...strip(c),qty:old+n,buy,cur});
+    await wr.set('products/'+c.id,{...strip(c),qty:old+n,buy,cur});
   });
 }
 function sellForm(p,bulk){
@@ -385,9 +392,9 @@ function sellForm(p,bulk){
     const dc=Math.max(0,num(v.disc));if(dc>n*pr+1e-6)return 'Чегирма сотув суммасидан катта бўлмасин';
     const total=Math.round((n*pr-dc)*100)/100,paid=v.paid===''?total:Math.min(num(v.paid),total);
     if(paid<total&&!v.cust)return 'Насия учун мижоз исмини ёзинг';
-    await db.collection('sales').add({ts:Date.now(),pid:c.id,name:pk?c.name+' (литр)':c.name,qty:n,price:pr-dc/n,disc:dc,cost:pk?bu(c)/pk:bu(c),total,paid,cust:v.cust,ph:v.ph,by:me||'Эга',lit:!!pk});
-    if(paid<total){const dv=dueFrom(v);if(dv)await db.collection('dues').add({cust:v.cust,due:dv,ts:Date.now()})}
-    await db.doc('products/'+c.id).set({...strip(c),qty:Math.round(((c.qty||0)-u)*1e9)/1e9});
+    await wr.add('sales',{ts:Date.now(),pid:c.id,name:pk?c.name+' (литр)':c.name,qty:n,price:pr-dc/n,disc:dc,cost:pk?bu(c)/pk:bu(c),total,paid,cust:v.cust,ph:v.ph,by:me||'Эга',lit:!!pk});
+    if(paid<total){const dv=dueFrom(v);if(dv)await wr.add('dues',{cust:v.cust,due:dv,ts:Date.now()})}
+    await wr.set('products/'+c.id,{...strip(c),qty:Math.round(((c.qty||0)-u)*1e9)/1e9});
   });
 }
 function lblForm(p){
@@ -424,7 +431,7 @@ window.addEventListener('afterprint',()=>{$('#pl').innerHTML=''});
 function payForm(c){
   modal('Тўлов: '+c,[{k:'amt',l:'Тўланган сумма (сўм)',t:'number'},{k:'ph',l:'Телефон рақами (ихтиёрий)',t:'tel'}],async v=>{
     const a=num(v.amt);if(a<=0&&!v.ph)return 'Суммани ёки телефонни ёзинг';
-    await db.collection('pays').add({ts:Date.now(),cust:c,amt:a,ph:v.ph,by:me||'Эга'});
+    await wr.add('pays',{ts:Date.now(),cust:c,amt:a,ph:v.ph,by:me||'Эга'});
   });
 }
 
@@ -450,7 +457,7 @@ document.addEventListener('click',e=>{
   else if(a==='cartl'&&p&&p.pack>0){const it=cart.find(x=>x.pid===p.id&&x.lit);if(it)it.qty+=1;else cart.push({pid:p.id,name:p.name+' (литр)',qty:1,price:p.lp||Math.round(p.sell/p.pack),lit:true});renderCart();flash('Саватга қўшилди: '+p.name+' · 1 литр')}
   else if(a==='cbuy'){ccust=b.dataset.c;cph=phOf(ccust);setTab('p');renderCart();flash('Мижоз: '+ccust+'. Товарларни «+ Саватга» билан белгиланг.')}
   else if(a==='del'&&p){
-    if(armed===id){armed=null;db.doc('products/'+id).delete().catch(er=>msg('Хато: '+er.message))}
+    if(armed===id){armed=null;wr.del('products/'+id).catch(er=>msg('Хато: '+er.message))}
     else{armed=id;rp();setTimeout(()=>{if(armed===id){armed=null;if(tab==='p')rp()}},4000)}
   }
 });
@@ -643,7 +650,7 @@ async function pickFile(f){if(!adm)return;
       if(!c){
         nn++;
         const usd=(r.buyusd||0)>0;const d={code:r.code,name:r.name,qty:r.qty||0,cur:usd?'usd':'uzs',buy:usd?r.buyusd:(r.buy||0),sell:r.sell||0,pack:r.pack||0,lp:r.lp||0};
-        tasks.push(()=>db.collection('products').add(d));
+        tasks.push(()=>wr.add('products',d));
       }else if(mode!=='skip'){
         const n={...strip(c)};
         if(mode==='add'){
@@ -655,7 +662,7 @@ async function pickFile(f){if(!adm)return;
           ['qty','sell','pack','lp'].forEach(k=>{if(r[k]!==undefined&&(k==='qty'||r[k]>0))n[k]=r[k]});
         }
         uu++;
-        tasks.push(()=>db.doc('products/'+c.id).set(n));
+        tasks.push(()=>wr.set('products/'+c.id,n));
       }
     });
     if(!tasks.length)return 'Киритиладиган ёки янгиланадиган товар йўқ';
@@ -679,7 +686,7 @@ function renderRate(){
 function rateForm(){if(!adm)return;
   modal('Доллар курси',[{k:'r',l:'1 доллар неча сўм?',t:'number',v:rate||''}],async v=>{
     const n=num(v.r);if(n<=0)return 'Курсни ёзинг';
-    await db.doc('settings/rate').set({usd:n});
+    await wr.set('settings/rate',{usd:n});
   });
 }
 function fillDl(){
@@ -738,14 +745,14 @@ function cartForm(){
       const c=P.find(y=>y.id===x.id);if(!c)continue;
       const ld=gross>0?dc*(x.n*x.pr)/gross:0,t=Math.round((x.n*x.pr-ld)*100)/100,pd=Math.min(left,t);left-=pd;
       const cost=x.lit?bu(c)/c.pack:bu(c);
-      await db.collection('sales').add({ts:Date.now(),pid:c.id,name:x.lit?c.name+' (литр)':c.name,qty:x.n,price:x.pr-ld/x.n,disc:Math.round(ld*100)/100,cost,total:t,paid:pd,cust:v.cust,ph:v.ph,by:me||'Эга',lit:x.lit});
+      await wr.add('sales',{ts:Date.now(),pid:c.id,name:x.lit?c.name+' (литр)':c.name,qty:x.n,price:x.pr-ld/x.n,disc:Math.round(ld*100)/100,cost,total:t,paid:pd,cust:v.cust,ph:v.ph,by:me||'Эга',lit:x.lit});
       const base=rem[c.id]!==undefined?rem[c.id]:(c.qty||0);
       rem[c.id]=Math.round((base-x.u)*1e9)/1e9;
-      await db.doc('products/'+c.id).set({...strip(c),qty:rem[c.id]});
+      await wr.set('products/'+c.id,{...strip(c),qty:rem[c.id]});
       cart=cart.filter(z=>z!==x.it);
     }
     cart=[];ccust='';cph='';renderCart();
-    if(paidAll<total&&dueV)await db.collection('dues').add({cust:v.cust,due:dueV,ts:Date.now()});
+    if(paidAll<total&&dueV)await wr.add('dues',{cust:v.cust,due:dueV,ts:Date.now()});
     flash('Сотилди ✅ '+items.length+' та қатор, жами '+fm(total)+' сўм'+(paidAll<total?' · қарз '+fm(total-paidAll):''));
   });
 }
@@ -767,6 +774,51 @@ function setHid(v){if(!adm)v=true;
 }
 $('#hb').onclick=()=>setHid(!hid);
 
+/* ===== Админ ишлари журнали ===== */
+const FL={code:'Код',name:'Номи',qty:'Сони',buy:'Кирим нархи',cur:'Валюта',sell:'Сотув нархи',pack:'Идишда литр',lp:'1 литр нархи'};
+const ms=x=>x.ts&&x.ts.toMillis?x.ts.toMillis():Date.now();
+const seen=()=>{try{return +localStorage.getItem('logSeen')||0}catch(e){return 0}};
+function watchLog(){
+  db.collection('log').orderBy('ts','desc').limit(500).onSnapshot(s=>{LG=s.docs.map(d=>({id:d.id,...d.data()}));drawLog()},er=>msg('Хато: '+er.message));
+}
+function lines(){
+  const used=new Set();
+  return LG.map(x=>{
+    const o=x.old,n=x.new,d=n||o||{};let t='',bad=false;
+    if(x.col==='products'){
+      if(!o)t='➕ Янги товар: '+d.name+' · сони '+fd(d.qty)+' · сотув '+fm(d.sell);
+      else if(!n){t='🗑 Товарни ўчирди: '+d.name+' · сони '+fd(d.qty)+' · сотув '+fm(d.sell);bad=true}
+      else{
+        t='✏️ '+d.name+': '+(Object.keys(FL).filter(k=>(o[k]??'')!==(n[k]??'')).map(k=>FL[k]+' '+(o[k]??'—')+' → '+(n[k]??'—')).join(', ')||'ўзгаришсиз сақлади');
+        if((n.qty||0)<(o.qty||0)){
+          // ёнида сотув ёзуви бўлмаса — шубҳали
+          const sl=LG.find(y=>!used.has(y.id)&&y.col==='sales'&&y.new&&y.new.pid===x.did&&Math.abs(ms(y)-ms(x))<120000&&(y.new.lit||Math.abs(y.new.qty-((o.qty||0)-(n.qty||0)))<0.001));
+          if(sl)used.add(sl.id);else{bad=true;t+=' — сотувсиз камайтирилган!'}
+        }
+        if((n.sell||0)<(o.sell||0))bad=true;
+      }
+    }else if(x.col==='sales'){
+      const q=d.name+' · '+fd(d.qty)+' × '+fm(d.price)+' = '+fm(d.total)+' сўм · тўланди '+fm(d.paid)+(d.cust?' · '+d.cust:'');
+      if(!n){t='🗑 Сотувни ўчирди: '+q;bad=true}else t=(d.qty<0?'↩ Қайтариш: ':'💰 Сотув: ')+q;
+    }else if(x.col==='pays'){
+      const q=(d.cust||'')+' · '+fm(d.amt)+' сўм';
+      if(!n){t='🗑 Тўловни ўчирди: '+q;bad=true}else t='💵 Қарз тўлови: '+q;
+    }else if(x.col==='dues')t='📅 Тўлов санаси: '+(d.cust||'');
+    else if(x.col==='settings')t='💱 Курс: '+fm(o&&o.usd)+' → '+fm(n&&n.usd);
+    return{x,t,bad};
+  });
+}
+function drawLog(){
+  const c=LG.filter(x=>ms(x)>seen()).length;
+  $('#lgb').textContent='📋 Админ ишлари'+(c?' ('+c+')':'');
+  if($('#lw').hidden)return;
+  const L=lines().filter(l=>logF==='all'||(logF==='p'?l.x.col==='products':l.bad));
+  $('#lwl').innerHTML=L.length?L.map(l=>`<div class="c"${l.bad?' style="border:2px solid var(--rd)"':''}><div class="m">${esc(l.x.name)} · ${dt(ms(l.x))}</div><div>${esc(l.t)}</div></div>`).join(''):'<p class="mu">Ҳозирча ёзув йўқ</p>';
+}
+$('#lgb').onclick=()=>{$('#lw').hidden=false;drawLog();try{localStorage.setItem('logSeen',Date.now())}catch(e){}$('#lgb').textContent='📋 Админ ишлари'};
+$('#lwx').onclick=()=>{$('#lw').hidden=true};
+$('#lw').addEventListener('click',e=>{const f=e.target.dataset.f;if(!f)return;logF=f;$('#lw').querySelectorAll('.tb').forEach(b=>b.classList.toggle('on',b===e.target));drawLog()});
+
 /* ===== Тўлов санаси ===== */
 const DUEF=[{k:'days',l:'Қарз бўлса: неча кундан кейин беради? (масалан 7)',t:'number'},{k:'due',l:'ёки аниқ сана',t:'date'}];
 function dueFrom(v){
@@ -779,7 +831,7 @@ const dueOf=n=>{let b=null;D.forEach(x=>{if(x.cust===n&&(!b||x.ts>b.ts))b=x});re
 function dueForm(c){
   modal('Тўлов санаси: '+c,[{k:'days',l:'Неча кундан кейин беради? (масалан 7)',t:'number'},{k:'due',l:'ёки аниқ сана',t:'date'}],async v=>{
     const du=dueFrom(v);if(!du)return 'Кунини ёки санани ёзинг';
-    await db.collection('dues').add({cust:c,due:du,ts:Date.now()});
+    await wr.add('dues',{cust:c,due:du,ts:Date.now()});
   });
 }
 function renderDue(){
@@ -792,11 +844,30 @@ function renderDue(){
 $('#dn').onclick=()=>setTab('d');
 
 /* ===== Админ / ишчи ===== */
-let adm=false,me=null,W=[],wl=false;
+let adm=false,me=null,W=[],wl=false,mgr=false,LG=[],logF='all';
+const boss=()=>adm&&!mgr;
+// Админнинг ҳар бир ёзуви журнал билан бирга сақланади (Firebase қоидаси текширади)
+async function logged(path,make){
+  const[col,id]=path.split('/'),ref=id?db.doc(path):db.collection(col).doc(),lg=db.collection('log').doc();
+  await db.runTransaction(async t=>{
+    const d=id?await t.get(ref):null,old=d&&d.exists?d.data():null,nw=make(old);
+    if(nw===undefined||(nw===null&&!old))return;
+    const lref=nw===null?db.doc('log/x_'+col+'_'+ref.id):lg;
+    const data=nw===null?null:{...nw,lg:lref.id};
+    if(data)t.set(ref,data);else t.delete(ref);
+    t.set(lref,{uid:firebase.auth().currentUser.uid,name:me,ts:firebase.firestore.FieldValue.serverTimestamp(),col,did:ref.id,old,new:data});
+  });
+}
+const wr={
+  add:(col,d)=>mgr?logged(col,()=>d):db.collection(col).add(d),
+  set:(path,d)=>mgr?logged(path,()=>d):db.doc(path).set(d),
+  del:path=>mgr?logged(path,()=>null):db.doc(path).delete(),
+  inc:(id,u)=>mgr?logged('products/'+id,o=>o?{...o,qty:Math.round(((o.qty||0)+u)*1e9)/1e9}:undefined):db.doc('products/'+id).update({qty:firebase.firestore.FieldValue.increment(u)})
+};
 async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function gate(){
   $('#lg').style.display=(adm||me)?'none':'flex';
-  $('#lt').hidden=!(adm||me);$('#lt').textContent='🚪 '+(adm?'Эга':me)+' · Чиқиш';
+  $('#lt').hidden=!(adm||me);$('#lt').textContent='🚪 '+(boss()?'Эга':me)+' · Чиқиш';
   const rtb=document.querySelector('.tb[data-t="r"]');rtb.hidden=!(adm||me);rtb.textContent=adm?'Ҳисобот':'Менинг ҳисобим';
   if(!adm&&!me&&tab==='r')setTab('p');
 }
@@ -812,13 +883,15 @@ $('#lo').onclick=async()=>{
     $('#le').textContent='';$('#lp').value='';
   }catch(e){$('#le').textContent='Исм ёки парол нотўғри'}
 };
-const logout=async()=>{try{if(ses&&!adm)await ses.delete()}catch(e){}await firebase.auth().signOut();location.reload()};
+const logout=async()=>{try{if(ses&&!boss())await ses.delete()}catch(e){}await firebase.auth().signOut();location.reload()};
 $('#lt').onclick=logout;
-function workForm(){if(!adm)return;
-  modal('Ишчилар: '+(W.map(w=>w.name+(w.h?' (қайта очинг)':'')).join(', ')||'ҳали йўқ'),[{k:'n',l:'Ишчи исми (логин)'},{k:'p',l:'Парол (камида 6 белги). Ўчириш учун бўш қолдиринг'}],async v=>{
+function workForm(){if(!boss())return;
+  modal('Ишчилар: '+(W.map(w=>w.name+(w.role==='admin'?' (админ)':'')+(w.h?' (қайта очинг)':'')).join(', ')||'ҳали йўқ'),[{k:'n',l:'Ишчи исми (логин)'},{k:'p',l:'Парол (камида 6 белги). Ўчириш учун бўш қолдиринг'},{k:'r',l:'Тури',t:'select',o:[['','Ишчи (фақат сотади)'],['admin','Админ (ҳамма ҳуқуқ, ишлари сизга кўринади)']]}],async v=>{
     const n=v.n.trim(),pw=v.p;if(!n)return 'Исмни ёзинг';
     if(n.includes('@'))return 'Исмда @ бўлмасин';
     const old=W.filter(w=>w.name.toLowerCase()===n.toLowerCase());
+    const other=W.find(w=>w.role==='admin'&&w.name.toLowerCase()!==n.toLowerCase());
+    if(pw&&v.r==='admin'&&other)return 'Админ бор: '+other.name+'. Аввал уни ўчиринг.';
     const log=db.doc('logins/'+await lid(n)),b=db.batch();
     old.forEach(w=>b.delete(db.doc('workers/'+w.id)));
     if(!pw){if(!old.length)return 'Янги ишчи учун парол ёзинг';b.delete(log);await b.commit();return}
@@ -829,7 +902,7 @@ function workForm(){if(!adm)return;
     const email='w'+crypto.randomUUID().replace(/-/g,'')+'@ishchi.local';
     const c=await mk.auth().createUserWithEmailAndPassword(email,pw);
     await mk.auth().signOut();
-    b.set(db.doc('workers/'+c.user.uid),{name:n});
+    b.set(db.doc('workers/'+c.user.uid),v.r==='admin'?{name:n,role:'admin'}:{name:n});
     b.set(log,{email});
     await b.commit();
   });
@@ -860,7 +933,7 @@ $('#req').onclick=e=>{
   if(no)db.doc('sessions/'+no).delete().catch(er);
 };
 function applyRole(){
-  $('#add').hidden=!adm;$('#xr').hidden=!adm;$('#wb').hidden=!adm;gate();$('#hb').hidden=!adm;$('#rbtn').hidden=!adm;
+  $('#add').hidden=!adm;$('#xr').hidden=!adm;$('#wb').hidden=!boss();$('#lgb').hidden=!boss();gate();$('#hb').hidden=!adm;$('#rbtn').hidden=!adm;
     if(!adm&&!hid)setHid(true);
   if(loaded)render();
 }
@@ -876,7 +949,7 @@ applyRole();
     if(u.isAnonymous){firebase.auth().signOut();return}
     try{
       const w=await db.doc('workers/'+u.uid).get();
-      if(w.exists){await approve(u,w.data().name);me=w.data().name}
+      if(w.exists){await approve(u,w.data().name);me=w.data().name;if(w.data().role==='admin')adm=mgr=true}
       else{await db.doc('admin/check').get();adm=true}
     }catch(e){
       if(e.code==='permission-denied'){$('#le').textContent='Бу логинга рухсат йўқ';firebase.auth().signOut()}
@@ -890,7 +963,7 @@ applyRole();
     clearTimeout(tm);msg('');loaded=true;
     fn(s.docs.map(d=>({id:d.id,...d.data()})));clearTimeout(rt);rt=setTimeout(render,120);
   },er=>msg('Хато: '+(er.message||er)));
-  sub('products',a=>P=a);if(adm){sub('workers',a=>{W=a});
+  sub('products',a=>P=a);if(boss()){watchLog();sub('workers',a=>{W=a});
     db.collection('sessions').where('ok','==',false).onSnapshot(showReq,er=>msg('Хато: '+(er.message||er)));}
   else db.doc('workers/'+firebase.auth().currentUser.uid).onSnapshot(d=>{if(!d.exists&&!d.metadata.fromCache)logout()},()=>logout());sub('sales',a=>S=a);sub('pays',a=>Y=a);sub('dues',a=>D=a);
   db.doc('settings/rate').onSnapshot(d=>{rate=(d.exists&&d.data().usd)||0;renderRate();clearTimeout(rt);rt=setTimeout(render,120)},er=>msg('Хато: '+(er.message||er)));
