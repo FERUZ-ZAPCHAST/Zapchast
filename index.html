@@ -997,32 +997,34 @@ function drawTr(){
   let h=`<div class="row"><input type="month" id="tm" value="${trM}"><button data-t="y" class="${trY?'pri':''}">${trY?'Йиллик ✓':'Йиллик'}</button></div>
   <div class="tabs" style="margin-top:8px;flex-wrap:wrap"><button class="tb${trF?'':' on'}" data-t="f" data-id="">Ҳаммаси</button>${trucks().map(t=>`<button class="tb${trF===t.id?' on':''}" data-t="f" data-id="${t.id}">${esc(t.name)}</button>`).join('')}</div>${card3(L)}`;
   // ҳужжат муддати 30 кундан кам қолса огоҳлантириш
-  trucks().forEach(t=>[['ins','Суғурта'],['chk','Техкўрик']].forEach(([k,n])=>{if(!t[k])return;const n2=Math.ceil((new Date(t[k])-new Date(tday()))/864e5);if(n2<=30)h+=`<div class="bn" style="margin:10px 0 0">⚠️ ${esc(t.name)}: ${n} ${n2<0?'муддати ўтган':n2+' кун қолди'}</div>`}));
+  trucks().forEach(t=>[['ins','Суғурта'],['chk','Техкўрик'],['ish','Шофёр ишончномаси'],['prv','Шофёр правоси']].forEach(([k,n])=>{if(!t[k])return;const n2=Math.ceil((new Date(t[k])-new Date(tday()))/864e5);if(n2<=30)h+=`<div class="bn" style="margin:10px 0 0">⚠️ ${esc(t.name)}: ${n} ${n2<0?'муддати ўтган':n2+' кун қолди'}</div>`}));
   h+=trucks().filter(t=>!trF||t.id===trF).map(t=>{const A=L.filter(o=>o.tid===t.id),i=sum(A,o=>o.type==='inc'),x=sum(A,o=>o.type!=='inc'),gas=A.filter(o=>o.type==='gas'),lit=gas.reduce((a,o)=>a+(o.lit||0),0),km=A.reduce((a,o)=>a+(o.km||0),0),debt=sum(OP,o=>o.tid===t.id&&o.unpaid);
-    return `<div class="c"><div class="r"><b>🚚 ${esc(t.name)}</b><b class="${i-x<0?'neg':'pos'}">${fm(i-x)}</b></div><div class="m">${esc(t.driver||'Шофёр киритилмаган')}${km?' · '+fm(km)+' км':''}${lit?' · газ '+fm(lit):''}</div>${Object.keys(TT).map(k=>{const v=sum(A,o=>o.type===k);return v?`<div class="r m"><span>${TT[k]}</span><span>${fm(v)}</span></div>`:''}).join('')}${debt?`<div class="r neg"><span>Олинмаган рейс пули</span><b>${fm(debt)}</b></div>`:''}<div class="b"><button class="pri" data-t="add" data-id="${t.id}">+ Ёзув</button><button data-t="ed" data-id="${t.id}">✏️ Маълумот</button></div></div>`}).join('');
+    return `<div class="c"><div class="r"><b>🚚 ${esc(t.name)}</b><b class="${i-x<0?'neg':'pos'}">${fm(i-x)}</b></div><div class="m">${esc(t.driver||'Шофёр киритилмаган')}${km?' · '+fm(km)+' км':''}${lit?' · газ '+fm(lit):''}</div>${[['ish','Ишончнома'],['prv','Права'],['ins','Суғурта'],['chk','Техкўрик']].filter(([k])=>t[k]).map(([k,n])=>`<div class="m">${n}: ${t[k].split('-').reverse().join('.')} гача</div>`).join('')}${Object.keys(TT).map(k=>{const v=sum(A,o=>o.type===k);return v?`<div class="r m"><span>${TT[k]}</span><span>${fm(v)}</span></div>`:''}).join('')}${debt?`<div class="r neg"><span>Олинмаган рейс пули</span><b>${fm(debt)}</b></div>`:''}<div class="b"><button class="pri" data-t="add" data-id="${t.id}">+ Ёзув</button><button data-t="ed" data-id="${t.id}">✏️ Маълумот</button></div></div>`}).join('');
   if(trY)h+='<div class="c"><b>Ойлар бўйича соф фойда</b>'+Array.from({length:12},(_,j)=>{const m=per+'-'+String(j+1).padStart(2,'0'),A=L.filter(o=>o.d.startsWith(m));if(!A.length)return '';const v=sum(A,o=>o.type==='inc')-sum(A,o=>o.type!=='inc');return `<div class="r"><span>${m}</span><span class="${v<0?'neg':'pos'}">${fm(v)}</span></div>`}).join('')+'</div>';
   h+='<div class="row" style="margin-top:10px"><button data-t="xl" style="flex:1">📤 Excel’га олиш</button><button data-t="new" style="flex:1">+ Янги фура</button></div>';
-  h+=L.map(o=>`<div class="c"><div class="r"><span>${TT[o.type]}</span><b class="${o.type==='inc'?'pos':'neg'}">${fm(o.amt)}</b></div><div class="m">${o.d} · ${esc(tName(o.tid))}${o.note?' · '+esc(o.note):''}${o.lit?' · '+fd(o.lit)+' л/м³':''}${o.km?' · '+fm(o.km)+' км':''}${o.unpaid?' · ПУЛИ ОЛИНМАГАН':''}</div><div class="b">${o.unpaid?`<button data-t="paid" data-id="${o.id}">✅ Пули олинди</button>`:''}<button data-t="del" data-id="${o.id}">Ўчириш</button></div></div>`).join('')||'<p class="mu">Бу даврда ёзув йўқ</p>';
+  h+=L.map(o=>`<div class="c"><div class="r"><span>${TT[o.type]}</span><b class="${o.type==='inc'?'pos':'neg'}">${fm(o.amt)}</b></div><div class="m">${o.d} · ${esc(tName(o.tid))}${o.note?' · '+esc(o.note):''}${o.lit?' · '+fd(o.lit)+' л/м³':''}${o.km?' · '+fm(o.km)+' км':''}${o.unpaid?' · ПУЛИ ОЛИНМАГАН':''}</div><div class="b">${o.unpaid?`<button data-t="paid" data-id="${o.id}">✅ Пули олинди</button>`:''}<button data-t="eop" data-id="${o.id}">✏️ Ўзгартириш</button><button data-t="del" data-id="${o.id}">Ўчириш</button></div></div>`).join('')||'<p class="mu">Бу даврда ёзув йўқ</p>';
   $('#twb').innerHTML=h;
 }
-function opForm(tid){
-  modal(tName(tid)+': янги ёзув',[
-    {k:'type',l:'Нима?',t:'select',o:Object.entries(TT)},
-    {k:'amt',l:'Сумма (сўм)',t:'number'},
-    {k:'d',l:'Сана',t:'date',v:tday()},
-    {k:'note',l:'Изоҳ (қаерга рейс, қайси запчаст, қайси уста)'},
-    {k:'lit',l:'Газ бўлса: неча литр / м³',t:'number'},
-    {k:'km',l:'Рейс бўлса: неча км',t:'number'},
-    {k:'u',l:'Рейс пули олиндими?',t:'select',o:[['','Ҳа, олинди'],['1','Йўқ, кейин беради']]}],
+function opForm(tid,o){
+  modal(o?'Ёзувни ўзгартириш':tName(tid)+': янги ёзув',[
+    ...(o?[{k:'tid',l:'Қайси фура',t:'select',v:tid,o:trucks().map(t=>[t.id,t.name])}]:[]),
+    {k:'type',l:'Нима?',t:'select',v:o?.type,o:Object.entries(TT)},
+    {k:'amt',l:'Сумма (сўм)',t:'number',v:o?.amt},
+    {k:'d',l:'Сана',t:'date',v:o?o.d:tday()},
+    {k:'note',l:'Изоҳ (қаерга рейс, қайси запчаст, қайси уста)',v:o?.note},
+    {k:'lit',l:'Газ бўлса: неча литр / м³',t:'number',v:o?.lit||''},
+    {k:'km',l:'Рейс бўлса: неча км',t:'number',v:o?.km||''},
+    {k:'u',l:'Рейс пули олиндими?',t:'select',v:o?.unpaid?'1':'',o:[['','Ҳа, олинди'],['1','Йўқ, кейин беради']]}],
   async v=>{
     const amt=num(v.amt);if(amt<=0)return 'Суммани ёзинг';if(!v.d)return 'Санани танланг';
-    await db.collection('truckops').add({tid,type:v.type,amt,d:v.d,note:v.note,lit:num(v.lit),km:num(v.km),unpaid:v.type==='inc'&&v.u==='1',ts:Date.now()});
+    const d={tid:v.tid||tid,type:v.type,amt,d:v.d,note:v.note,lit:num(v.lit),km:num(v.km),unpaid:v.type==='inc'&&v.u==='1',ts:o?o.ts:Date.now()};
+    if(o)await db.doc('truckops/'+o.id).set(d);else await db.collection('truckops').add(d);
     trM=v.d.slice(0,7);
   });
 }
 function trForm(id){
   const t=trucks().find(x=>x.id===id)||{};
-  modal('Фура маълумоти',[{k:'name',l:'Номи / давлат рақами',v:t.name},{k:'driver',l:'Шофёр исми ва телефони',v:t.driver},{k:'ins',l:'Суғурта тугаш санаси',t:'date',v:t.ins},{k:'chk',l:'Техкўрик тугаш санаси',t:'date',v:t.chk}],
+  modal('Фура маълумоти',[{k:'name',l:'Номи / давлат рақами',v:t.name},{k:'driver',l:'Шофёр исми ва телефони',v:t.driver},{k:'ins',l:'Суғурта тугаш санаси',t:'date',v:t.ins},{k:'chk',l:'Техкўрик тугаш санаси',t:'date',v:t.chk},{k:'ish',l:'Шофёр ишончномаси тугаш санаси',t:'date',v:t.ish},{k:'prv',l:'Шофёр правоси тугаш санаси',t:'date',v:t.prv}],
   async v=>{if(!v.name)return 'Номини ёзинг';await (id?db.doc('trucks/'+id):db.collection('trucks').doc()).set(v)});
 }
 async function trXl(){
@@ -1041,6 +1043,7 @@ $('#twb').onclick=e=>{
   else if(a==='f'){trF=id;drawTr()}
   else if(a==='add')opForm(id);
   else if(a==='ed')trForm(id);
+  else if(a==='eop'){const o=OP.find(x=>x.id===id);if(o)opForm(o.tid,o)}
   else if(a==='new')trForm();
   else if(a==='xl')trXl().catch(er);
   else if(a==='paid')db.doc('truckops/'+id).update({unpaid:false}).catch(er);
