@@ -565,7 +565,7 @@ const flashL=t=>{msg(t);setTimeout(()=>msg(''),9000)};
 const stamp=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())};
 const phOf=n=>[...S.filter(s=>s.cust===n),...Y.filter(y=>y.cust===n)].sort((a,b)=>b.ts-a.ts).map(x=>x.ph).find(x=>x)||'';
 
-async function exportX(){if(!adm)return;
+async function exportX(all){all=all===true&&boss();if(!adm)return;
   if(!window.XLSX){flash('Excel кутубхонаси юкланмади. Интернетни текширинг.');return}
   if(!dl){flash('Файл сақлаш бу ерда ишламайди. Саҳифани claude.ai ҳисобингиз билан очинг.');return}
   const wb=XLSX.utils.book_new();
@@ -576,9 +576,23 @@ async function exportX(){if(!adm)return;
     ...[...S].sort((a,b)=>b.ts-a.ts).map(s=>[new Date(s.ts).toLocaleString('ru-RU'),s.name||'',s.qty||0,s.price||0,s.total||0,s.paid||0,s.cust||'',s.ph||'',Math.round((s.price-s.cost)*s.qty)])],[18,32,8,12,12,12,20,16,12]);
   add('Қарзлар',[['Мижоз','Телефон','Қарз (сўм)'],...debts().map(e=>[e[0],phOf(e[0]),Math.round(e[1])])],[24,16,14]);
   try{
+    if(all){
+      const[ts,os]=await Promise.all([db.collection('trucks').get(),db.collection('truckops').get()]);
+      TR=ts.docs.map(d=>({id:d.id,...d.data()}));const A=os.docs.map(d=>({id:d.id,...d.data()}));OP=A.filter(o=>!o.k);SL=A.filter(o=>o.k);
+      const byD=(a,b)=>String(a.d).localeCompare(String(b.d));
+      add('Қарз тарихи',[['Сана','Мижоз','Тури','Сумма','Изоҳ'],...[...Y].sort((a,b)=>a.ts-b.ts).map(y=>[dd(y.ts),y.cust||'',y.old?'Эски қарз':'Тўлов',Math.abs(y.amt||0),y.note||''])],[12,24,14,14,30]);
+      add('Фура жами',[['Фура','Шофёр','Кирим','Харажат','Соф фойда'],...trucks().map(t=>{const L=OP.filter(o=>o.tid===t.id),i=sum(L,o=>o.type==='inc'),x=sum(L,o=>o.type!=='inc');return[t.name,t.driver||'',i,x,i-x]})],[20,24,14,14,14]);
+      add('Фура ёзувлари',[['Сана','Фура','Тури','Сумма','Изоҳ','Литр','Км','Олинмаган'],...[...OP].sort(byD).map(o=>[o.d,tName(o.tid),TT[o.type],o.amt,o.note||'',o.lit||'',o.km||'',o.unpaid?'ҳа':''])],[12,18,28,14,30,8,8,10]);
+      const E=emps().map(e=>[e,calc(e)]);
+      add('Ойликлар',[['Исми','Телефон','Иш жойи','Биз қарзмиз','Аванс олган'],...E.map(([e,c])=>[e.name,e.ph||'',e.tid?tName(e.tid):'Магазин',Math.max(c.bal,0),Math.max(-c.bal,0)])],[24,16,18,14,14]);
+      add('Ойлик тарихи',[['Сана','Исми','Изоҳ','Ҳисобланди','Берилди'],...E.flatMap(([e,c])=>[...c.L].reverse().map(x=>[x.d.endsWith('-31')?x.d.slice(0,7):x.d,e.name,x.t,x.a>0?x.a:'',x.a<0?-x.a:'']))],[12,24,44,14,14]);
+      const F=firms();
+      add('Фирмалар',[['Фирма','Телефон','Қарз (сўм)','Қарз ($)','Курс','Жами (сўмда)'],...F.map(f=>{const b=fbal(f);return[f.name,f.ph||'',b.uzs,b.usd,rate||'',rate||!b.usd?b.uzs+b.usd*rate:'курс йўқ']})],[24,16,14,12,10,16]);
+      add('Фирма тарихи',[['Сана','Фирма','Тури','Сумма','Пул тури','Изоҳ'],...SL.filter(x=>x.fid).sort(byD).map(x=>[x.d,(F.find(f=>f.id===x.fid)||{}).name||'',x.k==='fin'?'Товар олдим':'Пул бердим',x.amt,x.cur==='usd'?'$':'сўм',x.note||''])],[12,24,14,14,10,34]);
+    }
     const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
     if(mgr)await db.collection('log').add({uid:firebase.auth().currentUser.uid,name:me,ts:firebase.firestore.FieldValue.serverTimestamp(),col:'export',did:'',old:null,new:{n:P.length}});
-    await dl.save({filename:'zapchast_'+stamp()+'.xlsx',data:new Blob([out])});
+    await dl.save({filename:(all?'hammasi_':'zapchast_')+stamp()+'.xlsx',data:new Blob([out])});
     flash('Excel файл тайёр ✅');
   }catch(e){
     if(e&&e.code==='declined')return;
@@ -694,7 +708,7 @@ async function pickFile(f){if(!adm)return;
     setTab('p');
   });
 }
-$('#exp').onclick=exportX;
+$('#exp').onclick=()=>exportX();
 $('#imp').onclick=()=>$('#fi').click();
 $('#fi').onchange=e=>{const f=e.target.files[0];e.target.value='';pickFile(f)};
 
@@ -1119,6 +1133,10 @@ function firmClick(a,id){
     $('#mo').textContent='Ўчириш';
   }
 }
+
+const xa=document.createElement('button');xa.textContent='📚 Ҳаммаси битта Excel’да';xa.style.cssText='width:100%;margin-top:8px';$('#xr').after(xa);
+const xaShow=()=>{xa.hidden=$('#xr').hidden||!boss()};xaShow();new MutationObserver(xaShow).observe($('#xr'),{attributes:true});
+xa.onclick=()=>exportX(true);
 
 /* ===== Ойликлар (фақат эга) ===== */
 let SL=[],slOn=false,slId='';
