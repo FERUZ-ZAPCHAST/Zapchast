@@ -1010,7 +1010,8 @@ function trOpen(){
 }
 const card3=L=>{const i=sum(L,o=>o.type==='inc'),x=sum(L,o=>o.type!=='inc');return `<div class="g"><div class="c"><span>Кирим</span><b class="pos">${fm(i)}</b></div><div class="c"><span>Харажат</span><b class="neg">${fm(x)}</b></div></div><div class="c r"><b>Соф фойда</b><b class="${i-x<0?'neg':'pos'}">${fm(i-x)} сўм</b></div>`};
 function drawTr(){
-  $('#tw h1').textContent=slOn?'👷 Ойликлар':'🚚 Фуралар';
+  $('#tw h1').textContent=slOn==='firm'?'🏭 Фирмалар':slOn?'👷 Ойликлар':'🚚 Фуралар';
+  if(slOn==='firm'){drawFirm();return}
   if(slOn){drawSal();return}
   if($('#tw').hidden)return;
   const per=trY?trM.slice(0,4):trM;
@@ -1056,6 +1057,69 @@ async function trXl(){
   await dl.save({filename:'furalar_'+per+'.xlsx',data:new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})])});
 }
 $('#trb').onclick=()=>{slOn=false;trOpen()};
+/* ===== Фирмалардан қарз (фақат эга) ===== */
+let fmId='';
+const fmb=document.createElement('button');fmb.textContent='🏭 Фирмалар';fmb.hidden=$('#trb').hidden;$('#trb').after(fmb);
+new MutationObserver(()=>{fmb.hidden=$('#trb').hidden}).observe($('#trb'),{attributes:true});
+fmb.onclick=()=>{slOn='firm';fmId='';trOpen()};
+const firms=()=>SL.filter(x=>x.k==='firm').sort((a,b)=>a.name.localeCompare(b.name));
+const fbal=f=>{const b={uzs:f.uzs||0,usd:f.usd||0};SL.filter(x=>x.fid===f.id).forEach(x=>{b[x.cur]+=x.k==='fin'?x.amt:-x.amt});return b};
+const money=(a,c)=>c==='usd'?'$'+fd(Math.round(a*100)/100):fm(a)+' сўм';
+function fTxt(b){
+  const p=[];if(Math.abs(b.uzs)>0.5)p.push(money(b.uzs,'uzs'));if(Math.abs(b.usd)>0.005)p.push(money(b.usd,'usd'));
+  if(!p.length)return '<b>Қарз йўқ</b>';
+  const t=b.uzs+b.usd*rate;
+  return `<div>${p.join(' + ')}</div>`+(rate?`<b class="${t>0?'neg':'pos'}">${t>0?'Жами қарзим':'Ортиқча берганман'}: ${fm(Math.abs(t))} сўм</b>`:Math.abs(b.usd)>0.005?'<div class="m">Жамини кўриш учун тепада курсни белгиланг</div>':'');
+}
+function drawFirm(){
+  const F=firms(),f=F.find(x=>x.id===fmId);let h;
+  if(f){
+    const L=SL.filter(x=>x.fid===f.id).sort((a,b)=>b.d.localeCompare(a.d)||b.ts-a.ts);
+    h=`<button data-t="fback">← Орқага</button><div class="c"><b>${esc(f.name)}</b>${f.ph?' · '+esc(f.ph):''}${fTxt(fbal(f))}</div>
+    <div class="row"><button class="pri" data-t="fin" data-id="${esc(f.id)}" style="flex:1">📦 Товар олдим</button><button data-t="fout" data-id="${esc(f.id)}" style="flex:1">💵 Пул бердим</button><button data-t="fed" data-id="${esc(f.id)}">✏️</button></div>`
+    +L.map(x=>`<div class="c"><div class="r"><span>${x.k==='fin'?'📦 Товар олдим':'💵 Пул бердим'}</span><b class="${x.k==='fin'?'neg':'pos'}">${money(x.amt,x.cur)}</b></div><div class="m">${x.d}${x.note?' · '+esc(x.note):''} <button data-t="fdel" data-id="${esc(x.id)}">🗑</button></div></div>`).join('')
+    +(f.uzs||f.usd?`<div class="c m">Эски қарз: ${money(f.uzs||0,'uzs')} + ${money(f.usd||0,'usd')}</div>`:'');
+  }else{
+    const t=F.reduce((a,x)=>{const b=fbal(x);a.uzs+=b.uzs;a.usd+=b.usd;return a},{uzs:0,usd:0});
+    h=`<div class="c">Ҳамма фирмалар бўйича${fTxt(t)}</div><button class="pri" data-t="fnew" style="width:100%">➕ Фирма қўшиш</button>`+F.map(x=>`<div class="c"><b>${esc(x.name)}</b>${fTxt(fbal(x))}<button data-t="fopen" data-id="${esc(x.id)}" style="width:100%">Очиш</button></div>`).join('');
+  }
+  $('#twb').innerHTML=h;
+}
+function firmForm(f){
+  modal(f?'Фирмани ўзгартириш':'Янги фирма',[{k:'name',l:'Фирма номи',v:f?.name},{k:'ph',l:'Телефони',t:'tel',v:f?.ph},{k:'uzs',l:'Эски қарзим — сўмда',t:'number',v:f?.uzs||''},{k:'usd',l:'Эски қарзим — долларда $',t:'number',v:f?.usd||''}],
+  async v=>{
+    if(!v.name)return 'Номини ёзинг';
+    await (f?db.doc('truckops/'+f.id):db.collection('truckops').doc()).set({k:'firm',name:v.name,ph:v.ph||'',uzs:num(v.uzs),usd:num(v.usd)});
+  });
+}
+function firmOp(f,k){
+  const C=[['uzs','Сўм'],['usd','Доллар $']];
+  modal((k==='fin'?'Товар олдим: ':'Пул бердим: ')+f.name,[{k:'amt',l:'Сумма',t:'number'},{k:'cur',l:k==='fin'?'Қайси пулда?':'Қайси пулда бердим?',t:'select',v:'uzs',o:C},
+    ...(k==='fout'?[{k:'to',l:'Қайси қарздан айирилсин?',t:'select',v:'',o:[['','Берган пулим турида'],...C]}]:[]),
+    {k:'d',l:'Сана',t:'date',v:tday()},{k:'note',l:'Изоҳ (накладной, нима олинди)'}],
+  async v=>{
+    let amt=num(v.amt),cur=v.cur,note=v.note||'';if(amt<=0)return 'Суммани ёзинг';if(!v.d)return 'Санани танланг';
+    if(v.to&&v.to!==cur){
+      if(!rate)return 'Аввал тепада курсни белгиланг';
+      note=money(amt,cur)+' берилди, курс '+fm(rate)+(note?' · '+note:'');
+      amt=v.to==='usd'?Math.round(amt/rate*100)/100:Math.round(amt*rate);cur=v.to;
+    }
+    await db.collection('truckops').add({k,fid:f.id,amt,cur,d:v.d,note,ts:Date.now()});
+  });
+}
+function firmClick(a,id){
+  const f=firms().find(x=>x.id===id);
+  if(a==='fback'){fmId='';drawFirm()}
+  else if(a==='fopen'){fmId=id;drawFirm()}
+  else if(a==='fnew')firmForm();
+  else if(a==='fed'&&f)firmForm(f);
+  else if((a==='fin'||a==='fout')&&f)firmOp(f,a);
+  else if(a==='fdel'){
+    modal('Ёзувни ўчириш',[{k:'i',t:'info',l:'Бу ёзув ўчирилади. Қайтмайди.'}],async()=>{await db.doc('truckops/'+id).delete()});
+    $('#mo').textContent='Ўчириш';
+  }
+}
+
 /* ===== Ойликлар (фақат эга) ===== */
 let SL=[],slOn=false,slId='';
 const slb=document.createElement('button');slb.textContent='👷 Ойликлар';slb.hidden=$('#trb').hidden;$('#trb').after(slb);
@@ -1134,6 +1198,7 @@ $('#twb').onchange=e=>{if(e.target.id==='tm'&&e.target.value){trM=e.target.value
 $('#twb').onclick=e=>{
   const b=e.target.closest('button[data-t]');if(!b||!boss())return;
   const a=b.dataset.t,id=b.dataset.id,er=x=>alert('Хато: '+x.message);
+  if(slOn==='firm'){firmClick(a,id);return}
   if(slOn){salClick(a,id);return}
   if(a==='y'){trY=!trY;drawTr()}
   else if(a==='f'){trF=id;drawTr()}
