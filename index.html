@@ -159,16 +159,29 @@ function dinfo(n){
   const dtxt=du?`<div class="m ${du<=today()?'neg':''}">📅 Тўлов санаси: <b>${dd(du)}</b>${du<today()?' · кечикди':du===today()?' · бугун':''}</div>`:'';
   return dtxt+(ph?`<div class="m">📞 ${esc(ph)}</div>`:'')+(first?`<div class="m">Қарз олган сана: <b>${dd(first)}</b></div>`:'')+OL+L+RT;
 }
+let dq='';
 function rd(){
+  const foc=document.activeElement&&document.activeElement.id==='dq';
   const T=today();
   const d=debts().sort((a,b)=>{const x=dueOf(a[0]),y=dueOf(b[0]),ox=!!(x&&x<=T),oy=!!(y&&y<=T);if(ox!==oy)return ox?-1:1;if(ox&&oy)return x-y;return b[1]-a[1]});
   const t=d.reduce((a,e)=>a+e[1],0);
-  $('#main').innerHTML=(adm?'<button class="pri" id="od" style="width:100%;margin-bottom:8px">➕ Эски қарз қўшиш</button>':'')+(d.length?`<div class="c"><span class="m">Жами қарз</span><div class="q neg" style="font-size:22px">${fm(t)} сўм</div></div>`+d.map(e=>{
+  $('#main').innerHTML=(adm?'<button class="pri" id="od" style="width:100%;margin-bottom:8px">➕ Эски қарз қўшиш</button>':'')+(d.length?`<div class="c"><span class="m">Жами қарз</span><div class="q neg" style="font-size:22px">${fm(t)} сўм</div></div><input id="dq" type="search" autocomplete="off" placeholder="🔍 Исм ёки телефон бўйича қидириш" value="${esc(dq)}" style="position:sticky;top:8px;z-index:5;margin-bottom:8px"><p class="mu" id="dqn" hidden>Топилмади</p>`+d.map(e=>{
     const nm=e[0],du=dueOf(nm),ph=phOf(nm).replace(/[^\d+]/g,'');
     const txt='Ассалому алайкум, '+nm+'! '+fm(e[1])+' сўм қарзингиз бор'+(du?', '+dd(du)+' санасида беришга келишган эдик':'')+'. Эслатиб қўямиз.';
-    return `<div class="c"><div class="r"><b>${esc(nm)}</b><span class="q neg">${fm(e[1])} сўм</span></div>${dinfo(nm)}<div class="b"><button class="pri" data-a="pay" data-c="${esc(nm)}">Тўлов қабул қилиш</button><button data-a="cbuy" data-c="${esc(nm)}">Товар олди</button><button data-a="due" data-c="${esc(nm)}">📅 Сана</button>${ph?`<a class="lk" href="tel:${esc(ph)}">📞</a><a class="lk" href="sms:${esc(ph)}?&body=${encodeURIComponent(txt)}">📩 СМС</a>`:''}</div></div>`;
+    return `<div class="c" data-s="${esc((nm+' '+ph).toLowerCase())}"><div class="r"><b>${esc(nm)}</b><span class="q neg">${fm(e[1])} сўм</span></div>${dinfo(nm)}<div class="b"><button class="pri" data-a="pay" data-c="${esc(nm)}">Тўлов қабул қилиш</button><button data-a="cbuy" data-c="${esc(nm)}">Товар олди</button><button data-a="due" data-c="${esc(nm)}">📅 Сана</button>${ph?`<a class="lk" href="tel:${esc(ph)}">📞</a><a class="lk" href="sms:${esc(ph)}?&body=${encodeURIComponent(txt)}">📩 СМС</a>`:''}</div></div>`;
   }).join(''):'<p class="mu">Қарздор йўқ 👍</p>');
   if(adm)$('#od').onclick=()=>oldDebtForm();
+  const q=$('#dq');if(!q)return;
+  const find=()=>{
+    dq=q.value;const w=dq.toLowerCase().trim(),n=w.replace(/[\s()+-]/g,'');let c=0;
+    document.querySelectorAll('#main [data-s]').forEach(el=>{
+      const ok=!w||el.dataset.s.includes(w)||(/^\d+$/.test(n)&&el.dataset.s.includes(n));
+      el.style.display=ok?'':'none';if(ok)c++;
+    });
+    $('#dqn').hidden=c>0;
+  };
+  q.oninput=find;find();
+  if(foc){q.focus();try{q.setSelectionRange(dq.length,dq.length)}catch(e){}}
 }
 function oldDebtForm(y){
   let data='';
