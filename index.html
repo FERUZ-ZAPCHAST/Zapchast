@@ -333,6 +333,18 @@ function setTab(t){
 function modal(title,fs,ok){
   $('#mt').textContent=title;$('#mo').textContent='Сақлаш';fillDl();
   $('#mf').innerHTML=fs.map(f=>f.t==='pair'?`<div class="m" style="margin-top:12px"><b>${esc(f.l)}</b></div><div class="row"><input id="f_${f.k}q" type="number" inputmode="decimal" step="any" placeholder="Сони" value="${esc(f.vq??'')}"><input id="f_${f.k}p" type="number" inputmode="decimal" step="any" placeholder="Нархи" value="${esc(f.vp??'')}"></div>`:f.t==='info'?`<p class="m" style="margin:10px 0 0">${esc(f.l)}</p>`:f.t==='select'?`<label>${esc(f.l)}<select id="f_${f.k}">${f.o.map(o=>`<option value="${esc(o[0])}"${f.v===o[0]?' selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`:f.k==='note'?`<label>${esc(f.l)}<textarea id="f_${f.k}" rows="3">${esc(f.v??'')}</textarea></label>`:`<label>${esc(f.l)}<input id="f_${f.k}" type="${f.t||'text'}" ${f.t==='number'?'inputmode="decimal" step="any"':''} value="${esc(f.v??'')}" ${f.list?'list="dlc" autocomplete="off"':''}></label>`).join('');
+  fs.forEach(f=>{if(f.t!=='tel'&&f.k!=='note')return;
+    const el=$('#f_'+f.k),b=document.createElement('button');
+    b.type='button';b.textContent='📋 Қўйиш';b.style.marginTop='4px';
+    b.onclick=async()=>{
+      try{const t=await navigator.clipboard.readText();
+        if(!t){$('#me').textContent='Аввал матнни нусхаланг';return}
+        if(f.k==='note')el.setRangeText(t,el.selectionStart,el.selectionEnd,'end');else el.value=t.trim();
+        $('#me').textContent='';
+      }catch(e){$('#me').textContent='Қўйиб бўлмади. Браузерда буферга рухсат беринг ёки сайтни Chrome’да очинг.'}
+    };
+    el.parentNode.after(b);
+  });
   $('#me').textContent='';
   $('#ov').hidden=false;
   const f0=$('#mf input');if(f0){f0.focus();f0.select()}
