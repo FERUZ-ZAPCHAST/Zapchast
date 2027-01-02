@@ -20,9 +20,11 @@ h1{font-size:17px;margin:2px 0 6px}
 .tb{flex:1;padding:10px 4px;border:1px solid var(--bd);background:var(--cd);color:var(--tx);border-radius:10px;font-size:15px}
 .tb.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .row{display:flex;gap:8px}
-input,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--cd);color:var(--tx);font-size:16px}
+input,select,textarea{font-family:inherit;width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--cd);color:var(--tx);font-size:16px}
 label{display:block;font-size:13px;color:var(--mu);margin-top:10px}
-label input,label select{margin-top:4px}
+label input,label select,label textarea{display:block;margin-top:4px}
+textarea{resize:vertical}
+.nw{white-space:pre-wrap}
 button{padding:10px 12px;border:1px solid var(--bd);background:var(--cd);color:var(--tx);border-radius:10px;font-size:14px;cursor:pointer}
 button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
 button:disabled{opacity:.5}
@@ -152,7 +154,7 @@ function dinfo(n){
     .concat(ps.filter(y=>y.amt>0).sort((a,b)=>a.ts-b.ts).map(y=>`<div class="m pos">${dd(y.ts)} · тўлов ${fm(y.amt)}</div>`)).join('');
   const RT=ss.filter(s=>s.ret&&s.paid-s.total>0.5).sort((a,b)=>a.ts-b.ts).map(s=>`<div class="m pos">${dd(s.ts)} · қайтарди: ${esc(s.name)} · қарздан ${fm(s.paid-s.total)} ечилди</div>`).join('');
   const OD=ps.filter(y=>y.old).sort((a,b)=>a.ts-b.ts),first=[...ds,...OD].map(x=>x.ts).sort((a,b)=>a-b)[0];
-  const OL=OD.map(y=>`<div class="m">${dd(y.ts)} · эски қарз ${fm(-y.amt)}${y.note?' · '+esc(y.note):''}${adm?` <button data-a="dpay" data-id="${esc(y.id)}" style="padding:2px 8px">🗑</button>`:''}</div>`).join('');
+  const OL=OD.map(y=>`<div class="m">${dd(y.ts)} · эски қарз ${fm(-y.amt)}${y.note?' · <span class="nw">'+esc(y.note)+'</span>':''}${adm?` <button data-a="epay" data-id="${esc(y.id)}" style="padding:2px 8px">✏️</button> <button data-a="dpay" data-id="${esc(y.id)}" style="padding:2px 8px">🗑</button>`:''}</div>`).join('');
   const du=dueOf(n);
   const dtxt=du?`<div class="m ${du<=today()?'neg':''}">📅 Тўлов санаси: <b>${dd(du)}</b>${du<today()?' · кечикди':du===today()?' · бугун':''}</div>`:'';
   return dtxt+(ph?`<div class="m">📞 ${esc(ph)}</div>`:'')+(first?`<div class="m">Қарз олган сана: <b>${dd(first)}</b></div>`:'')+OL+L+RT;
@@ -166,22 +168,24 @@ function rd(){
     const txt='Ассалому алайкум, '+nm+'! '+fm(e[1])+' сўм қарзингиз бор'+(du?', '+dd(du)+' санасида беришга келишган эдик':'')+'. Эслатиб қўямиз.';
     return `<div class="c"><div class="r"><b>${esc(nm)}</b><span class="q neg">${fm(e[1])} сўм</span></div>${dinfo(nm)}<div class="b"><button class="pri" data-a="pay" data-c="${esc(nm)}">Тўлов қабул қилиш</button><button data-a="cbuy" data-c="${esc(nm)}">Товар олди</button><button data-a="due" data-c="${esc(nm)}">📅 Сана</button>${ph?`<a class="lk" href="tel:${esc(ph)}">📞</a><a class="lk" href="sms:${esc(ph)}?&body=${encodeURIComponent(txt)}">📩 СМС</a>`:''}</div></div>`;
   }).join(''):'<p class="mu">Қарздор йўқ 👍</p>');
-  if(adm)$('#od').onclick=oldDebtForm;
+  if(adm)$('#od').onclick=()=>oldDebtForm();
 }
-function oldDebtForm(){
-  modal('Эски қарз қўшиш',[
-    {k:'cust',l:'Мижоз исми',list:1},
-    {k:'ph',l:'Телефон рақами (ихтиёрий)',t:'tel'},
-    {k:'amt',l:'Қарз суммаси (сўм)',t:'number'},
-    {k:'d',l:'Қарз олган сана (ихтиёрий)',t:'date'},
-    {k:'note',l:'Изоҳ (ихтиёрий)'}],
+function oldDebtForm(y){
+  const z=n=>String(n).padStart(2,'0'),t=y&&new Date(y.ts),d0=y?t.getFullYear()+'-'+z(t.getMonth()+1)+'-'+z(t.getDate()):'';
+  modal(y?'Эски қарзни таҳрирлаш':'Эски қарз қўшиш',[
+    {k:'cust',l:'Мижоз исми',list:1,v:y?.cust},
+    {k:'ph',l:'Телефон рақами (ихтиёрий)',t:'tel',v:y?.ph},
+    {k:'amt',l:'Қарз суммаси (сўм)',t:'number',v:y?-y.amt:''},
+    {k:'d',l:'Қарз олган сана (ихтиёрий)',t:'date',v:d0},
+    {k:'note',l:'Изоҳ (ихтиёрий)',v:y?.note}],
   async v=>{
     const a=num(v.amt);
     if(!v.cust)return 'Мижоз исмини ёзинг';
     if(a<=0)return 'Қарз суммасини ёзинг';
-    const p=(v.d||'').split('-').map(Number),ts=p[0]?new Date(p[0],p[1]-1,p[2]).getTime():Date.now();
-    await wr.add('pays',{ts,cust:v.cust,amt:-a,old:true,ph:v.ph||'',note:v.note||'',by:me||'Эга'});
-    flash('Эски қарз қўшилди ✅');
+    const p=(v.d||'').split('-').map(Number),ts=y&&v.d===d0?y.ts:p[0]?new Date(p[0],p[1]-1,p[2]).getTime():Date.now();
+    const r={ts,cust:v.cust,amt:-a,old:true,ph:v.ph||'',note:v.note||'',by:y?y.by||'Эга':me||'Эга'};
+    if(y){await wr.set('pays/'+y.id,r);flash('Эски қарз ўзгартирилди ✅')}
+    else{await wr.add('pays',r);flash('Эски қарз қўшилди ✅')}
   });
 }
 const isLit=x=>!!x.lit||/\(литр\)$/.test(x.name||'');
@@ -328,7 +332,7 @@ function setTab(t){
 
 function modal(title,fs,ok){
   $('#mt').textContent=title;$('#mo').textContent='Сақлаш';fillDl();
-  $('#mf').innerHTML=fs.map(f=>f.t==='pair'?`<div class="m" style="margin-top:12px"><b>${esc(f.l)}</b></div><div class="row"><input id="f_${f.k}q" type="number" inputmode="decimal" step="any" placeholder="Сони" value="${esc(f.vq??'')}"><input id="f_${f.k}p" type="number" inputmode="decimal" step="any" placeholder="Нархи" value="${esc(f.vp??'')}"></div>`:f.t==='info'?`<p class="m" style="margin:10px 0 0">${esc(f.l)}</p>`:f.t==='select'?`<label>${esc(f.l)}<select id="f_${f.k}">${f.o.map(o=>`<option value="${esc(o[0])}"${f.v===o[0]?' selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`:`<label>${esc(f.l)}<input id="f_${f.k}" type="${f.t||'text'}" ${f.t==='number'?'inputmode="decimal" step="any"':''} value="${esc(f.v??'')}" ${f.list?'list="dlc" autocomplete="off"':''}></label>`).join('');
+  $('#mf').innerHTML=fs.map(f=>f.t==='pair'?`<div class="m" style="margin-top:12px"><b>${esc(f.l)}</b></div><div class="row"><input id="f_${f.k}q" type="number" inputmode="decimal" step="any" placeholder="Сони" value="${esc(f.vq??'')}"><input id="f_${f.k}p" type="number" inputmode="decimal" step="any" placeholder="Нархи" value="${esc(f.vp??'')}"></div>`:f.t==='info'?`<p class="m" style="margin:10px 0 0">${esc(f.l)}</p>`:f.t==='select'?`<label>${esc(f.l)}<select id="f_${f.k}">${f.o.map(o=>`<option value="${esc(o[0])}"${f.v===o[0]?' selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`:f.k==='note'?`<label>${esc(f.l)}<textarea id="f_${f.k}" rows="3">${esc(f.v??'')}</textarea></label>`:`<label>${esc(f.l)}<input id="f_${f.k}" type="${f.t||'text'}" ${f.t==='number'?'inputmode="decimal" step="any"':''} value="${esc(f.v??'')}" ${f.list?'list="dlc" autocomplete="off"':''}></label>`).join('');
   $('#me').textContent='';
   $('#ov').hidden=false;
   const f0=$('#mf input');if(f0){f0.focus();f0.select()}
@@ -460,11 +464,12 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('.tb[data-t]');if(t){setTab(t.dataset.t);return}
   const b=e.target.closest('[data-a]');if(!b)return;
   const a=b.dataset.a,id=b.dataset.id,p=P.find(x=>x.id===id);
-  if(!adm&&(a==='ed'||a==='lbl'||a==='in'||a==='del'||a==='dsale'||a==='dpay'||a==='dper'))return;
+  if(!adm&&(a==='ed'||a==='lbl'||a==='in'||a==='del'||a==='dsale'||a==='dpay'||a==='epay'||a==='dper'))return;
   if(a==='per'){per=b.dataset.p;rr()}
   else if(a==='day'){per='x';xd=+b.dataset.t;rr();scrollTo(0,0)}
   else if(a==='dsale')delSale(id);
   else if(a==='dpay')delPay(id);
+  else if(a==='epay'){const y=Y.find(z=>z.id===id);if(y&&y.old)oldDebtForm(y)}
   else if(a==='dper')delPer();
   else if(a==='ret')retForm(id);
   else if(a==='ed'&&p)prodForm(p);
@@ -839,7 +844,7 @@ function lines(){
       if(!n){t='🗑 Сотувни ўчирди: '+q;bad=true}else t=(d.qty<0?'↩ Қайтариш: ':'💰 Сотув: ')+q;
     }else if(x.col==='pays'){
       const q=(d.cust||'')+' · '+fm(d.amt)+' сўм';
-      if(!n){t=(d.old?'🗑 Эски қарзни ўчирди: ':'🗑 Тўловни ўчирди: ')+q;bad=true}else t=(d.old?'📒 Эски қарз қўшди: ':'💵 Қарз тўлови: ')+q;
+      if(!n){t=(d.old?'🗑 Эски қарзни ўчирди: ':'🗑 Тўловни ўчирди: ')+q;bad=true}else if(o&&d.old){t='✏️ Эски қарзни ўзгартирди: '+(o.cust||'')+' · '+fm(o.amt)+' → '+q;bad=n.amt>o.amt}else t=(d.old?'📒 Эски қарз қўшди: ':'💵 Қарз тўлови: ')+q;
     }else if(x.col==='export'){t='📤 Товарлар рўйхатини Excel’га юклаб олди ('+fd(n&&n.n)+' та товар)';bad=true}
     else if(x.col==='dues')t='📅 Тўлов санаси: '+(d.cust||'');
     else if(x.col==='settings')t='💱 Курс: '+fm(o&&o.usd)+' → '+fm(n&&n.usd);
@@ -1038,7 +1043,7 @@ function drawTr(){
     return `<div class="c"><div class="r"><b>🚚 ${esc(t.name)}</b><b class="${i-x<0?'neg':'pos'}">${fm(i-x)}</b></div><div class="m">${esc(t.driver||'Шофёр киритилмаган')}${km?' · '+fm(km)+' км':''}${lit?' · газ '+fm(lit):''}</div>${[['ish','Ишончнома'],['prv','Права'],['ins','Суғурта'],['chk','Техкўрик']].filter(([k])=>t[k]).map(([k,n])=>`<div class="m">${n}: ${t[k].split('-').reverse().join('.')} гача</div>`).join('')}${Object.keys(TT).map(k=>{const v=sum(A,o=>o.type===k);return v?`<div class="r m"><span>${TT[k]}</span><span>${fm(v)}</span></div>`:''}).join('')}${debt?`<div class="r neg"><span>Олинмаган рейс пули</span><b>${fm(debt)}</b></div>`:''}<div class="b"><button class="pri" data-t="add" data-id="${t.id}">+ Ёзув</button><button data-t="ed" data-id="${t.id}">✏️ Маълумот</button></div></div>`}).join('');
   if(trY)h+='<div class="c"><b>Ойлар бўйича соф фойда</b>'+Array.from({length:12},(_,j)=>{const m=per+'-'+String(j+1).padStart(2,'0'),A=L.filter(o=>o.d.startsWith(m));if(!A.length)return '';const v=sum(A,o=>o.type==='inc')-sum(A,o=>o.type!=='inc');return `<div class="r"><span>${m}</span><span class="${v<0?'neg':'pos'}">${fm(v)}</span></div>`}).join('')+'</div>';
   h+='<div class="row" style="margin-top:10px"><button data-t="xl" style="flex:1">📤 Excel’га олиш</button><button data-t="new" style="flex:1">+ Янги фура</button></div>';
-  h+=L.map(o=>`<div class="c"><div class="r"><span>${TT[o.type]}</span><b class="${o.type==='inc'?'pos':'neg'}">${fm(o.amt)}</b></div><div class="m">${o.d} · ${esc(tName(o.tid))}${o.note?' · '+esc(o.note):''}${o.lit?' · '+fd(o.lit)+' л/м³':''}${o.km?' · '+fm(o.km)+' км':''}${o.unpaid?' · ПУЛИ ОЛИНМАГАН':''}</div><div class="b">${o.unpaid?`<button data-t="paid" data-id="${o.id}">✅ Пули олинди</button>`:''}<button data-t="eop" data-id="${o.id}">✏️ Ўзгартириш</button><button data-t="del" data-id="${o.id}">Ўчириш</button></div></div>`).join('')||'<p class="mu">Бу даврда ёзув йўқ</p>';
+  h+=L.map(o=>`<div class="c"><div class="r"><span>${TT[o.type]}</span><b class="${o.type==='inc'?'pos':'neg'}">${fm(o.amt)}</b></div><div class="m">${o.d} · ${esc(tName(o.tid))}${o.note?' · <span class="nw">'+esc(o.note)+'</span>':''}${o.lit?' · '+fd(o.lit)+' л/м³':''}${o.km?' · '+fm(o.km)+' км':''}${o.unpaid?' · ПУЛИ ОЛИНМАГАН':''}</div><div class="b">${o.unpaid?`<button data-t="paid" data-id="${o.id}">✅ Пули олинди</button>`:''}<button data-t="eop" data-id="${o.id}">✏️ Ўзгартириш</button><button data-t="del" data-id="${o.id}">Ўчириш</button></div></div>`).join('')||'<p class="mu">Бу даврда ёзув йўқ</p>';
   $('#twb').innerHTML=h;
 }
 function opForm(tid,o){
@@ -1091,7 +1096,7 @@ function drawFirm(){
     const L=SL.filter(x=>x.fid===f.id).sort((a,b)=>b.d.localeCompare(a.d)||b.ts-a.ts);
     h=`<button data-t="fback">← Орқага</button><div class="c"><b>${esc(f.name)}</b>${f.ph?' · '+esc(f.ph):''}${fTxt(fbal(f))}</div>
     <div class="row"><button class="pri" data-t="fin" data-id="${esc(f.id)}" style="flex:1">📦 Товар олдим</button><button data-t="fout" data-id="${esc(f.id)}" style="flex:1">💵 Пул бердим</button><button data-t="fed" data-id="${esc(f.id)}">✏️</button></div>`
-    +L.map(x=>`<div class="c"><div class="r"><span>${x.k==='fin'?'📦 Товар олдим':'💵 Пул бердим'}</span><b class="${x.k==='fin'?'neg':'pos'}">${money(x.amt,x.cur)}</b></div><div class="m">${x.d}${x.note?' · '+esc(x.note):''} <button data-t="fdel" data-id="${esc(x.id)}">🗑</button></div></div>`).join('')
+    +L.map(x=>`<div class="c"><div class="r"><span>${x.k==='fin'?'📦 Товар олдим':'💵 Пул бердим'}</span><b class="${x.k==='fin'?'neg':'pos'}">${money(x.amt,x.cur)}</b></div><div class="m">${x.d}${x.note?' · <span class="nw">'+esc(x.note)+'</span>':''} <button data-t="fdel" data-id="${esc(x.id)}">🗑</button></div></div>`).join('')
     +(f.uzs||f.usd?`<div class="c m">Эски қарз: ${money(f.uzs||0,'uzs')} + ${money(f.usd||0,'usd')}</div>`:'');
   }else{
     const t=F.reduce((a,x)=>{const b=fbal(x);a.uzs+=b.uzs;a.usd+=b.usd;return a},{uzs:0,usd:0});
@@ -1164,7 +1169,7 @@ function drawSal(){
   if(e){
     h=`<button data-t="sback">← Орқага</button><div class="c"><b>${esc(e.name)}</b>${e.ph?' · '+esc(e.ph):''}<div class="m">${e.tid?esc(tName(e.tid)):'Магазин'}</div><div>${balTxt(calc(e).bal)}</div></div>
     <div class="row"><button class="pri" data-t="spay" data-id="${esc(e.id)}" style="flex:1">💵 Пул бердим</button><button data-t="sacc" data-id="${esc(e.id)}" style="flex:1">➕ Ҳисоблаш</button><button data-t="sed" data-id="${esc(e.id)}">✏️</button></div>`
-    +calc(e).L.map(x=>`<div class="c"><div class="r"><span>${esc(x.t)}</span><b class="${x.a<0?'pos':'neg'}">${fm(Math.abs(x.a))}</b></div><div class="m">${x.d.endsWith('-31')?'':x.d}${x.id?` <button data-t="sdel" data-id="${esc(x.id)}">🗑</button>`:''}</div></div>`).join('');
+    +calc(e).L.map(x=>`<div class="c"><div class="r"><span class="nw">${esc(x.t)}</span><b class="${x.a<0?'pos':'neg'}">${fm(Math.abs(x.a))}</b></div><div class="m">${x.d.endsWith('-31')?'':x.d}${x.id?` <button data-t="sdel" data-id="${esc(x.id)}">🗑</button>`:''}</div></div>`).join('');
   }else{
     const B=E.map(x=>[x,calc(x).bal]),owe=B.reduce((a,x)=>a+Math.max(x[1],0),0),av=B.reduce((a,x)=>a+Math.max(-x[1],0),0);
     const card=([x,b])=>`<div class="c"><div class="r"><span><b>${esc(x.name)}</b><div class="m">${x.tid?esc(tName(x.tid)):'Магазин'}${x.end?' · ишдан кетган':''}</div></span><span>${balTxt(b)}</span></div><button data-t="sopen" data-id="${esc(x.id)}" style="width:100%">Очиш</button></div>`;
